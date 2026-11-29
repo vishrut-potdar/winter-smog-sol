@@ -46,7 +46,7 @@ No `npm install` or API keys are required. SQLite automatically creates `data/sa
 Copy `.env.example` to `.env` and restart (or configure these in **Vercel Project Settings → Environment Variables**):
 
 - `LIVE_FORECAST=1` — Fetches 24-hour PM2.5 forecasts from the **Open-Meteo / CAMS Air Quality API** (`Asia/Kolkata`), falling back gracefully to simulated diurnal data if offline.
-- `GEMINI_API_KEY=...` — Enables **Google Gemini API** synthesis in Ask Saans (`GEMINI_MODEL=gemini-2.5-flash` by default, with automatic fallback to `gemini-2.0-flash`). Alternatively, users can click **API KEY** inside the **Ask Saans** drawer to paste a personal Gemini key stored only in that browser tab's `sessionStorage` (sent via `x-gemini-api-key` header and never persisted on the server).
+- `GEMINI_API_KEY=...` — Enables **Google Gemini API** synthesis in Ask Saans (`GEMINI_MODEL=gemini-flash-latest` by default, with automatic fallback to `gemini-3.8-flash` and `gemini-3.5-flash-lite`). Alternatively, users can click **API KEY** inside the **Ask Saans** drawer to paste a personal Gemini key stored only in that browser tab's `sessionStorage` (sent via `x-gemini-api-key` header and never persisted on the server).
 - `OPENAI_API_KEY=...` — Optional fallback **OpenAI Responses API** synthesis (`OPENAI_MODEL=gpt-4.1-mini` by default) grounded strictly in your city/AQI context and curated scientific guidance (no personal identifiers are sent).
 - `AI_RATE_LIMIT_MAX=12` & `AI_RATE_LIMIT_WINDOW_MS=60000` — Sliding-window rate limiter for `POST /api/ask` (defaults to 12 requests/minute per session & IP). Ask Saans also enforces an off-topic / prompt-injection scope guard so unrelated queries never reach external AI APIs.
 - `PORT=3000` — Changes the local server port.

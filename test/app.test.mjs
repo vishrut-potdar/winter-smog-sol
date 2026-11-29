@@ -507,7 +507,7 @@ test('Ask Saans supports Gemini API via env key and x-gemini-api-key header with
     const prof = await profRes.json();
     assert.equal(prof.aiAvailable, true);
     assert.equal(prof.aiProvider, 'gemini');
-    assert.equal(prof.geminiModel, 'gemini-2.5-flash');
+    assert.equal(prof.geminiModel, 'gemini-flash-latest');
 
     const askEnvRes = await origFetch(envOrigin + '/api/ask', {
       method: 'POST',

@@ -317,7 +317,9 @@ function parseAiJson(rawText) {
 }
 
 async function callGemini(question, contextPayload, { key, model }) {
-  const candidates = [...new Set([model || 'gemini-2.5-flash', 'gemini-2.0-flash'])];
+  const candidates = [
+    ...new Set([model || 'gemini-flash-latest', 'gemini-3.8-flash', 'gemini-3.5-flash-lite'])
+  ];
   let authOrQuotaFailed = false;
 
   for (const candidate of candidates) {
@@ -600,7 +602,7 @@ export function createHandler({
   forceMemory = false,
   live = false,
   geminiApiKey = '',
-  geminiModel = 'gemini-2.5-flash',
+  geminiModel = 'gemini-flash-latest',
   apiKey = '',
   model = 'gpt-4.1-mini',
   aiRateLimitMax = Number(process.env.AI_RATE_LIMIT_MAX || 12),
@@ -960,7 +962,7 @@ export default function handler(req, res) {
       database: process.env.VERCEL ? '/tmp/saans.sqlite' : ':memory:',
       live: process.env.LIVE_FORECAST === '1',
       geminiApiKey: process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '',
-      geminiModel: process.env.GEMINI_MODEL || 'gemini-2.5-flash',
+      geminiModel: process.env.GEMINI_MODEL || 'gemini-flash-latest',
       apiKey: process.env.OPENAI_API_KEY || '',
       model: process.env.OPENAI_MODEL || 'gpt-4.1-mini'
     });
@@ -974,7 +976,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
     database: fileURLToPath(new URL('./data/saans.sqlite', import.meta.url)),
     live: process.env.LIVE_FORECAST === '1',
     geminiApiKey: process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '',
-    geminiModel: process.env.GEMINI_MODEL || 'gemini-2.5-flash',
+    geminiModel: process.env.GEMINI_MODEL || 'gemini-flash-latest',
     apiKey: process.env.OPENAI_API_KEY || '',
     model: process.env.OPENAI_MODEL || 'gpt-4.1-mini'
   });

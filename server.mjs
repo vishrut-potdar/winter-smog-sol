@@ -22,6 +22,7 @@ import {
   buildDailyPlan,
   buildDemoForecast,
   buildIndoorPlan,
+  checkDomainRelevance,
   checkSafetyGuardrails,
   resolveReading
 } from './lib/engine.mjs';
@@ -334,7 +335,7 @@ async function callGemini(question, contextPayload, { key, model }) {
             system_instruction: {
               parts: [
                 {
-                  text: 'You are Saans, a scientific winter smog assistant for Indian cities. Using ONLY the provided household air context and reviewedGuidance, return valid JSON with keys: title (string, concise heading), summary (string, max 2 sentences), exposureNote (string, 1 sentence), emissionsNote (string, 1 sentence), steps (array of 2-3 concise action strings). Never invent medical dosages or diagnoses. Never output markdown fences.'
+                  text: 'You are Saans, a scientific winter smog assistant for Indian cities. Using ONLY the provided household air context and reviewedGuidance, return valid JSON with keys: title (string, concise heading), summary (string, max 2 sentences), exposureNote (string, 1 sentence), emissionsNote (string, 1 sentence), steps (array of 2-3 concise action strings). Never invent medical dosages or diagnoses. Never output markdown fences. Strictly refuse any request unrelated to winter smog, air quality, indoor air protection, sustainable commuting, community clean-air action, or the Saans app.'
                 }
               ]
             },
@@ -382,6 +383,9 @@ async function answerQuestion({ question, allowAI }, profile, reading, forecastD
 
   const guardrail = checkSafetyGuardrails(question);
   if (guardrail) return guardrail;
+
+  const scopeBlock = checkDomainRelevance(question, profile);
+  if (scopeBlock) return scopeBlock;
 
   const baseAnswer = answerQuestionOffline(question, profile, reading, forecastData);
 
@@ -457,7 +461,7 @@ async function answerQuestion({ question, allowAI }, profile, reading, forecastD
           store: false,
           max_output_tokens: 260,
           instructions:
-            'You are Saans, a scientific winter smog assistant. Using ONLY the provided household air context and reviewedGuidance, return valid JSON with keys: summary (string, max 2 sentences), exposureNote (string, 1 sentence), emissionsNote (string, 1 sentence), steps (array of 2-3 concise action strings). Never invent medical dosages or diagnosis. Never output markdown fences.',
+            'You are Saans, a scientific winter smog assistant. Using ONLY the provided household air context and reviewedGuidance, return valid JSON with keys: summary (string, max 2 sentences), exposureNote (string, 1 sentence), emissionsNote (string, 1 sentence), steps (array of 2-3 concise action strings). Never invent medical dosages or diagnosis. Never output markdown fences. Strictly refuse any request unrelated to winter smog, air quality, indoor air protection, sustainable commuting, community clean-air action, or the Saans app.',
           input: JSON.stringify({ question: question.trim(), context: contextPayload })
         })
       });
@@ -519,6 +523,78 @@ function summarizeTripStats(row) {
   };
 }
 
+function getClientIp(req) {
+  const xff = req.headers['x-forwarded-for'];
+  if (typeof xff === 'string' && xff.trim()) {
+    return xff.split(',')[0].trim();
+  }
+  return req.socket?.remoteAddress || 'local';
+}
+
+function createRateLimiter({ max = 12, windowMs = 60000 } = {}) {
+  const buckets = new Map();
+
+  function prune(list, cutoff) {
+    let i = 0;
+    while (i < list.length && list[i] <= cutoff) i++;
+    if (i > 0) list.splice(0, i);
+  }
+
+  return {
+    check(keys) {
+      const now = Date.now();
+      const cutoff = now - windowMs;
+      const resetEpoch = Math.ceil((now + windowMs) / 1000);
+
+      if (buckets.size > 500) {
+        for (const [k, list] of buckets.entries()) {
+          prune(list, cutoff);
+          if (list.length === 0) buckets.delete(k);
+        }
+      }
+
+      let maxCount = 0;
+      let oldestInFull = now;
+      const lists = [];
+      for (const key of keys) {
+        let list = buckets.get(key);
+        if (!list) {
+          list = [];
+          buckets.set(key, list);
+        } else {
+          prune(list, cutoff);
+        }
+        lists.push(list);
+        if (list.length >= max && list[0] < oldestInFull) {
+          oldestInFull = list[0];
+        }
+        if (list.length > maxCount) maxCount = list.length;
+      }
+
+      if (maxCount >= max) {
+        const retryAfterSeconds = Math.max(1, Math.ceil((oldestInFull + windowMs - now) / 1000));
+        return {
+          allowed: false,
+          limit: max,
+          remaining: 0,
+          retryAfterSeconds,
+          resetEpoch: Math.ceil((oldestInFull + windowMs) / 1000)
+        };
+      }
+
+      for (const list of lists) list.push(now);
+      const remaining = Math.max(0, max - (maxCount + 1));
+      return {
+        allowed: true,
+        limit: max,
+        remaining,
+        retryAfterSeconds: 0,
+        resetEpoch
+      };
+    }
+  };
+}
+
 export function createHandler({
   database = ':memory:',
   forceMemory = false,
@@ -526,9 +602,15 @@ export function createHandler({
   geminiApiKey = '',
   geminiModel = 'gemini-2.5-flash',
   apiKey = '',
-  model = 'gpt-4.1-mini'
+  model = 'gpt-4.1-mini',
+  aiRateLimitMax = Number(process.env.AI_RATE_LIMIT_MAX || 12),
+  aiRateLimitWindowMs = Number(process.env.AI_RATE_LIMIT_WINDOW_MS || 60000)
 } = {}) {
   const store = createStore(database, { forceMemory });
+  const askLimiter = createRateLimiter({
+    max: Math.max(1, aiRateLimitMax),
+    windowMs: Math.max(1000, aiRateLimitWindowMs)
+  });
 
   function getSessionTrips(sessionId) {
     const recent = store.listTrips(sessionId).map(row => ({
@@ -815,6 +897,20 @@ export function createHandler({
       }
 
       if (method === 'POST' && path === '/api/ask') {
+        const rate = askLimiter.check([`session:${sessionId}`, `ip:${getClientIp(req)}`]);
+        res.setHeader('X-RateLimit-Limit', String(rate.limit));
+        res.setHeader('X-RateLimit-Remaining', String(rate.remaining));
+        res.setHeader('X-RateLimit-Reset', String(rate.resetEpoch));
+        if (!rate.allowed) {
+          res.setHeader('Retry-After', String(rate.retryAfterSeconds));
+          return json(429, {
+            error: `Rate limit exceeded. You can ask up to ${rate.limit} questions per minute. Please wait ${rate.retryAfterSeconds}s and try again.`,
+            retryAfterSeconds: rate.retryAfterSeconds,
+            limit: rate.limit,
+            remaining: 0
+          });
+        }
+
         const body = await readInput(req);
         const rawUserKey =
           typeof req.headers['x-gemini-api-key'] === 'string'

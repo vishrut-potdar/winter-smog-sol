@@ -65,7 +65,12 @@ async function api(path, method = 'GET', body, signal, extraHeaders = {}) {
     ...(body !== undefined ? { body: JSON.stringify(body) } : {})
   });
   const data = await res.json();
-  if (!res.ok) throw new Error(data.error || 'Request failed.');
+  if (!res.ok) {
+    const err = new Error(data.error || 'Request failed.');
+    err.status = res.status;
+    if (data.retryAfterSeconds) err.retryAfterSeconds = data.retryAfterSeconds;
+    throw err;
+  }
   return data;
 }
 
@@ -1538,7 +1543,11 @@ function renderChat() {
 
       const d = msg.data;
       const isSafety = d.mode === 'Safety guidance';
-      const box = el('div', 'msg msg-bot' + (isSafety ? ' msg-safety' : ''));
+      const isBlocked = Boolean(d.blocked || d.mode === 'Scope guard');
+      const box = el(
+        'div',
+        'msg msg-bot' + (isSafety ? ' msg-safety' : isBlocked ? ' msg-blocked' : '')
+      );
 
       const top = el('div', 'card-top');
       top.append(el('div', 'a-t', d.title));
@@ -1672,9 +1681,16 @@ async function submitQuestion(text) {
     if (reply.aiNotice) toast(reply.aiNotice);
     state.messages.push({ role: 'bot', data: reply });
     renderChat();
-  } catch {
+  } catch (err) {
     if (!askAbort.signal.aborted) {
-      loading.textContent = 'Answer unavailable. Please try again.';
+      if (err?.status === 429) {
+        loading.classList.add('msg-blocked');
+        loading.textContent = err.message;
+        $('aiModeLabel').textContent = 'Rate limited';
+        toast(err.message);
+      } else {
+        loading.textContent = 'Answer unavailable. Please try again.';
+      }
     }
   }
 }

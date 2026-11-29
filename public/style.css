@@ -1882,6 +1882,11 @@ textarea {
   border-color: #fca5a5;
 }
 
+.msg-blocked {
+  background: #fffbeb;
+  border-color: #f59e0b;
+}
+
 .msg-steps {
   margin: 6px 0;
   padding-left: 18px;

@@ -26,7 +26,13 @@ test('lib/http.mjs enforces HSTS/COOP/CORP, cross-origin CSRF, /js/*.js ETag 304
     assert.equal(plainRes.headers.get('strict-transport-security'), null);
     assert.equal(plainRes.headers.get('cross-origin-opener-policy'), 'same-origin');
     assert.equal(plainRes.headers.get('cross-origin-resource-policy'), 'same-origin');
+    assert.equal(plainRes.headers.get('x-permitted-cross-domain-policies'), 'none');
+    assert.equal(plainRes.headers.get('origin-agent-cluster'), '?1');
     assert.match(plainRes.headers.get('content-security-policy') || '', /script-src 'self' https:\/\/unpkg\.com/);
+
+    const cssModRes = await fetch(origin + '/css/tokens.css');
+    assert.equal(cssModRes.status, 200);
+    assert.equal((await fetch(origin + '/css/tokens.css', { headers: { 'If-None-Match': cssModRes.headers.get('etag') } })).status, 304);
 
     // Forwarded HTTPS includes HSTS
     const httpsRes = await fetch(origin + '/api/meta', {
@@ -383,13 +389,33 @@ test('lib/store.mjs sqlite and memory implementations maintain API parity', () =
 
 test('static HTML/CSS/JS assertions enforce ARIA, Leaflet SRI, module entrypoint, DOM ID parity, and zero innerHTML', () => {
   const html = readFileSync('public/index.html', 'utf8');
-  const css = readFileSync('public/style.css', 'utf8');
+  const css = [
+    readFileSync('public/style.css', 'utf8'),
+    readFileSync('public/css/tokens.css', 'utf8'),
+    readFileSync('public/css/layout.css', 'utf8'),
+    readFileSync('public/css/features.css', 'utf8'),
+    readFileSync('public/css/responsive.css', 'utf8')
+  ].join('\n');
 
   assert.match(html, /<script type="module" src="app\.js"><\/script>/);
+  assert.match(html, /<link rel="stylesheet" href="css\/tokens\.css">/);
+  assert.match(html, /<link rel="stylesheet" href="css\/responsive\.css">/);
   assert.match(html, /role="tablist"/);
   assert.match(html, /role="tab"/);
   assert.match(html, /role="tabpanel"/);
   assert.match(html, /id="toast"\s+role="status"/);
+
+  // Accessibility: top-level header/footer outside main, single h1, labelled file input, aria-hidden canvas
+  assert.equal((html.match(/<h1\b/g) || []).length, 1, 'Expected exactly one <h1> heading');
+  assert.ok((html.match(/<h2\b/g) || []).length >= 10, 'Expected section <h2> headings across views');
+  assert.match(html, /<canvas id="sky" aria-hidden="true">/);
+  assert.match(html, /<input type="file" id="offImport"[^>]*aria-label="Import field pack JSON file"/);
+  const mainStart = html.indexOf('<main ');
+  const mainEnd = html.indexOf('</main>');
+  const headerIdx = html.indexOf('<header class="site-header">');
+  const footerIdx = html.indexOf('<footer class="foot">');
+  assert.ok(headerIdx !== -1 && headerIdx < mainStart, '<header> landmark must precede <main>');
+  assert.ok(footerIdx !== -1 && footerIdx > mainEnd, '<footer> landmark must follow </main>');
 
   // Both Leaflet CSS and JS must carry valid sha256 SRI and crossorigin="anonymous"
   assert.match(
@@ -407,14 +433,21 @@ test('static HTML/CSS/JS assertions enforce ARIA, Leaflet SRI, module entrypoint
   assert.match(css, /:focus-visible\s*\{[^}]*#8a5c08/);
   assert.match(css, /\.ai-msg-box input\s*\{[^}]*padding:\s*4px 8px 4px 0/);
 
-  // Zero innerHTML/outerHTML/insertAdjacentHTML and 100% DOM ID match across public/app.js + public/js/*.js
+  // Strict security checks: zero innerHTML, zero window.confirm(), zero inline style= attrs, zero dynamic new RegExp in qa checks
   const htmlIds = new Set([...html.matchAll(/\bid=['"]([^'"]+)['"]/g)].map(m => m[1]));
   const jsFiles = ['public/app.js', ...readdirSync('public/js').filter(f => f.endsWith('.js')).map(f => 'public/js/' + f)];
   for (const file of jsFiles) {
     const src = readFileSync(file, 'utf8');
     assert.equal(/\.(?:innerHTML|outerHTML)\s*=|insertAdjacentHTML\s*\(/.test(src), false, `${file} must not use innerHTML`);
+    assert.equal(/\bconfirm\s*\(/.test(src), false, `${file} must not use blocking window.confirm()`);
+    assert.equal(/setAttribute\(\s*['"]style['"]|\bstyle\s*:/.test(src), false, `${file} must not set inline style attributes`);
     for (const m of src.matchAll(/\$\(['"]([^'"]+)['"]\)/g)) {
       assert.ok(htmlIds.has(m[1]), `${file} references missing DOM ID #${m[1]}`);
     }
   }
+
+  // Request handlers in lib/qa.mjs must avoid per-request new RegExp compilation
+  const qaSrc = readFileSync('lib/qa.mjs', 'utf8');
+  const qaFnPart = qaSrc.slice(qaSrc.indexOf('export function checkSafetyGuardrails'));
+  assert.equal(/new\s+RegExp\b/.test(qaFnPart), false, 'Request-time functions in lib/qa.mjs must not construct new RegExp');
 });

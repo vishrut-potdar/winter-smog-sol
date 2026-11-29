@@ -135,7 +135,9 @@ export function createHandler({
     if (method === 'GET' && path === '/api/geocode') {
       const rate = checkRateLimit(res, apiLimiter, [`ip:${getClientIp(req)}`]);
       if (!rate.allowed) return sendRateLimitError(res, rate, `Rate limit exceeded. Try again in ${rate.retryAfterSeconds}s.`);
-      return sendJson(res, 200, { results: await searchCities(url.searchParams.get('q') || '') });
+      const q = (url.searchParams.get('q') || '').trim();
+      if (q.length > 120) return sendJson(res, 400, { error: 'Search query too long (max 120 characters).' });
+      return sendJson(res, 200, { results: await searchCities(q) });
     }
 
     const session = resolveSession(req, res, store, method);
@@ -159,7 +161,8 @@ export function createHandler({
       }
 
       if (method === 'GET' && path === '/api/forecast') {
-        const city = url.searchParams.get('city') || currentProfile.city;
+        const city = (url.searchParams.get('city') || currentProfile.city).trim();
+        if (city.length > 80) return sendJson(res, 400, { error: 'City parameter too long.' });
         if (!Object.hasOwn(CITIES, city) && currentProfile.customCity?.name !== city) return sendJson(res, 400, { error: 'Unsupported city.' });
         const force = url.searchParams.get('force') === '1';
         if (force) {

@@ -214,6 +214,19 @@ export function renderTimeline(data) {
 
   updateScrubUI(activeIdx);
 
+  svg.setAttribute('tabindex', '0');
+
+  const scrubToIndex = idx => {
+    const clamped = Math.max(0, Math.min(pts.length - 1, idx));
+    state.scrubIdx = clamped;
+    const p = pts[clamped];
+    playLine.setAttribute('x1', p.x);
+    playLine.setAttribute('x2', p.x);
+    playRing.setAttribute('cx', p.x);
+    playRing.setAttribute('cy', p.y);
+    updateScrubUI(clamped);
+  };
+
   const pickNearest = clientX => {
     const rect = svg.getBoundingClientRect();
     const xSvg = ((clientX - rect.left) / rect.width) * w;
@@ -226,13 +239,7 @@ export function renderTimeline(data) {
         bestI = idx;
       }
     });
-    state.scrubIdx = bestI;
-    const p = pts[bestI];
-    playLine.setAttribute('x1', p.x);
-    playLine.setAttribute('x2', p.x);
-    playRing.setAttribute('cx', p.x);
-    playRing.setAttribute('cy', p.y);
-    updateScrubUI(bestI);
+    scrubToIndex(bestI);
   };
 
   svg.onpointerdown = e => {
@@ -241,6 +248,22 @@ export function renderTimeline(data) {
   };
   svg.onpointermove = e => {
     if (e.buttons > 0 || e.pointerType === 'mouse') pickNearest(e.clientX);
+  };
+  svg.onkeydown = e => {
+    const cur = state.scrubIdx === null ? activeIdx : state.scrubIdx;
+    if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      scrubToIndex(cur + 1);
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      scrubToIndex(cur - 1);
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      scrubToIndex(0);
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      scrubToIndex(pts.length - 1);
+    }
   };
 }
 

@@ -82,7 +82,7 @@ export const $ = id => document.getElementById(id);
  * Creates an HTML element with optional class name and text content.
  * @param {string} tag - HTML tag name.
  * @param {string} [className] - Space-separated CSS classes.
- * @param {string | number | null} [text] - Safe textContent (never innerHTML).
+ * @param {string | number | null} [text] - Safe plain-text content.
  * @returns {HTMLElement}
  */
 export function el(tag, className, text) {

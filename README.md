@@ -2,67 +2,70 @@
 
 **Saans** transforms air quality readings and household profiles into personalized, scientifically grounded daily decisions — balancing **personal exposure** (what you breathe) against **environmental emissions** (what you contribute).
 
-Built with a zero-dependency full-stack architecture (**Node.js 24+, built-in `node:sqlite`, HTML, CSS, JavaScript**) so the entire demo runs reliably offline out of the box, with optional live **Open-Meteo / CAMS** forecasts and **OpenAI** response synthesis.
+Built with a zero-dependency modular full-stack architecture (**Node.js 24+ ESM**, built-in `node:sqlite` with serverless memory fallback, native HTML/CSS/SVG/JS modules, Leaflet + Esri ArcGIS map tiles, Open-Meteo/CAMS feeds, and the Google Gemini API), Saans runs reliably offline out of the box and deploys seamlessly to Vercel.
 
 ---
 
 ## Quick Start
 
 1. Ensure **Node.js 24 or newer** is installed (`node -v`).
-2. Run the server:
+2. Copy `.env.example` to `.env` if you want to enable optional live Gemini synthesis (`GEMINI_API_KEY`) or live forecasts (`LIVE_FORECAST=1`).
+3. Run syntax checks and the automated test suite:
    ```bash
-   npm start
-   ```
-   *(On Windows PowerShell, if `npm` script execution is restricted, run `node --env-file-if-exists=.env server.mjs` or `npm.cmd start`.)*
-3. Open [http://localhost:3000](http://localhost:3000).
-4. Run the automated unit + HTTP/SQLite integration test suite:
-   ```bash
+   npm run check
    npm test
    ```
    *(Or `node --test`.)*
+4. Start the local server:
+   ```bash
+   npm start
+   ```
+   *(Or `node --env-file-if-exists=.env server.mjs`.)*
+5. Open [http://localhost:3000](http://localhost:3000).
 
-No `npm install` or API keys are required. SQLite automatically creates `data/saans.sqlite` on startup.
+No `npm install` or external build step is required. SQLite automatically initializes `data/saans.sqlite` locally.
 
 ---
 
-## Features Implemented
+## Key Features
 
-- **Air Quality Dashboard**: CPCB 6-band scale & dynamic marker across 10 Indian cities (`Delhi`, `Noida`, `Gurugram`, `Patna`, `Lucknow`, `Kolkata`, `Nagpur`, `Mumbai`, `Pune`, `Bengaluru`), manual CPCB AQI override with 2-hour staleness detection, and 24-hour PM2.5 diurnal forecast with best-window & inversion insights.
-- **Personalized Daily Planner**: 4 time-of-day blocks synchronized with forecast dispersion windows plus 5 evidence-linked action cards with persistent daily completion tracking.
-- **Indoor Air Advisor**: Clean-air readiness score and filterable guidance (`₹0 Habits`, `Low-Cost / DIY`, `Appliances`) tailored to cooking fuel (solid fuel, gas, electric) and available equipment (HEPA purifier, kitchen exhaust, N95 masks, AC).
-- **Sustainable Commute Planner, Impact Calculator & Tracker**:
-  - Deterministic India GHG Program operating CO₂ calculator (daily, 22-day monthly, 240-day annual, petrol & tree-day equivalents).
-  - Qualitative **dual-impact exposure check** that warns when a low-CO₂ switch (e.g., car → cycling) increases inhaled PM2.5 during Poor/Severe smog.
-  - Clickable Smart Commute Matrix ranked for today's AQI.
-  - Persistent SQLite-backed commute log with cumulative stats and per-trip removal.
-- **Ask Saans Assistant**: Multi-turn evidence-grounded Q&A covering outdoor play, vulnerable groups, budget indoor air, ventilation timing, N95 masks, winter inversions, and medical safety guardrails (urgent symptoms & clinical boundaries).
-- **Community Clean-Air Action Builder**: Audience-specific templates (`RWA / Society`, `School & Parents`, `Workplace`) with persistent pledges and privacy-safe clipboard copy / `.txt` export.
-- **SDG & Research Context**: Aligned with **SDG 3** (Health), **SDG 11** (Sustainable Cities), and **SDG 13** (Climate Action).
+- **Air Quality Dashboard (`Now`)**: CPCB 6-band scale & semicircular gauge across **38 built-in Indian cities** (plus 14 common aliases and live Open-Meteo geocoding search), manual CPCB AQI override with 2-hour staleness detection, scrubbable 24-hour PM2.5 curve (`Demo` or `Live` CAMS), condition wheel, 4-block daily routine, and 5 persistent daily action cards.
+- **Interactive Smog Map & Alerts (`Smog Map`)**: Esri ArcGIS basemaps (`Street`, `Terrain`, `Satellite`) loaded via SHA-256 Subresource Integrity (SRI) with clickable CPCB station pins, multi-factor smog signals, and an interactive SVG schematic fallback when offline.
+- **Indoor Air Advisor (`Indoor Air`)**: Clean-air readiness donut chart and tiered recommendations (`₹0 Habits`, `Low-Cost / DIY`, `Appliances`) tailored to cooking fuel, exhaust, HEPA purifiers, masks, and AC.
+- **Sustainable Commute Calculator & Tracker (`Commute`)**:
+  - Deterministic India GHG Program operating CO₂ math (daily, 22-day monthly, 240-day annual) across 9 modes and carpool occupancy (`1–7`).
+  - Dual-impact **smog exposure trade-off warnings** when zero-emission open travel (e.g., cycling) increases inhaled PM2.5 during Poor/Severe AQI.
+  - Interactive comparison bar chart, CO₂ donut chart, and persistent SQLite/session trip log with two-step inline clear confirmation.
+- **Ask Saans Assistant (Gemini + Guardrails + Voice I/O)**:
+  - Synthesizes concise JSON guidance grounded strictly in non-PII household air context and reviewed scientific baselines via **Google Gemini** (`gemini-flash-latest` with fallback to `gemini-3.8-flash` and `gemini-3.5-flash-lite`), configurable via server `GEMINI_API_KEY` or the in-drawer **API KEY** bar (`sessionStorage` only).
+  - Protected by deterministic medical safety guardrails, an off-topic & prompt-injection scope guard (`checkDomainRelevance`), a per-session/IP sliding-window rate limiter (`12 req/min`), and offline fallback (`answerQuestionOffline` + on-device cache).
+- **Community Clean-Air Action & Hotspot Reporter (`Community`)**: Templates for `RWA`, `School`, and `Workplace` with clipboard copy / `.txt` export plus local 3 km hotspot reporting.
+- **Offline Field Pack & Accessibility**: JSON snapshot save/export/import, `localStorage` offline boot cache + `#netBanner` reconnect banner, responsive mobile layout (`390×844` verified), and full WCAG 2.1 AA landmarks, headings (`<h1>`/`<h2>`/`<h3>`), ARIA tablists, roving `tabindex`, `Escape` focus return, and keyboard curve scrubbing.
+
+---
+
+## Architecture
+
+- **Backend (`server.mjs`, `api/index.mjs`, `lib/`)**:
+  - `server.mjs` — Lean HTTP/Vercel router and handler composition.
+  - `lib/http.mjs` — Strict security headers (`HSTS`, `CSP`, `COOP`, `CORP`, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `X-Permitted-Cross-Domain-Policies`, `Origin-Agent-Cluster`), CSRF checks, safe recursive asset loader with ETag `304`, streaming 16 KB body limit, and rate limiters.
+  - `lib/ai.mjs` — Gemini/OpenAI API adapters, JSON fence stripping, and fallback cascade.
+  - `lib/qa.mjs` & `lib/engine.mjs` — Safety guardrails, scope guard, topic classifier, offline Q&A, forecast analysis, daily planner, and indoor advisor.
+  - `lib/forecast.mjs` — Profile validation, 15-minute live CAMS cache, and Open-Meteo geocoding.
+  - `lib/calculator.mjs`, `lib/data.mjs`, `lib/store.mjs` — India GHG emission factors, 38-city dataset, and SQLite/memory storage adapter.
+- **Frontend (`public/`)**:
+  - Modular browser ES modules (`public/app.js` + `public/js/{state,api,sky,charts,map,assistant,search,views,views-now,views-indoor,views-commute,views-community}.js`).
+  - Modular CSS (`public/css/{tokens,layout,features,responsive}.css`).
 
 ---
 
 ## Optional Live Integrations
 
-Copy `.env.example` to `.env` and restart (or configure these in **Vercel Project Settings → Environment Variables**):
+Copy `.env.example` to `.env` and restart (or set in **Vercel Project Settings → Environment Variables**):
 
-- `LIVE_FORECAST=1` — Fetches 24-hour PM2.5 forecasts from the **Open-Meteo / CAMS Air Quality API** (`Asia/Kolkata`), falling back gracefully to simulated diurnal data if offline.
-- `GEMINI_API_KEY=...` — Enables **Google Gemini API** synthesis in Ask Saans (`GEMINI_MODEL=gemini-flash-latest` by default, with automatic fallback to `gemini-3.8-flash` and `gemini-3.5-flash-lite`). Alternatively, users can click **API KEY** inside the **Ask Saans** drawer to paste a personal Gemini key stored only in that browser tab's `sessionStorage` (sent via `x-gemini-api-key` header and never persisted on the server).
-- `OPENAI_API_KEY=...` — Optional fallback **OpenAI Responses API** synthesis (`OPENAI_MODEL=gpt-4.1-mini` by default) grounded strictly in your city/AQI context and curated scientific guidance (no personal identifiers are sent).
-- `AI_RATE_LIMIT_MAX=12` & `AI_RATE_LIMIT_WINDOW_MS=60000` — Sliding-window rate limiter for `POST /api/ask` (defaults to 12 requests/minute per session & IP). Ask Saans also enforces an off-topic / prompt-injection scope guard so unrelated queries never reach external AI APIs.
-- `PORT=3000` — Changes the local server port.
-
----
-
-## API Overview
-
-| Endpoint | Method | Purpose |
-|---|---|---|
-| `/api/meta` | `GET` | Cities, transport factors, CPCB bands, sources, community templates |
-| `/api/profile` | `GET`, `PUT` | Load or update session household profile & hydrated plan |
-| `/api/forecast` | `GET` | 24-hour PM2.5 series (`?city=...&live=0\|1`) |
-| `/api/impact` | `POST` | Compute deterministic CO₂ delta + exposure trade-off |
-| `/api/trips` | `GET`, `POST`, `DELETE` | List, log, or clear persistent commute switches |
-| `/api/trips/:id` | `DELETE` | Delete a single logged trip in the current session |
-| `/api/checklist` | `PUT` | Persist daily action checklist completion |
-| `/api/pledges` | `PUT` | Persist selected community pledges |
-| `/api/ask` | `POST` | Evidence-grounded Q&A with safety guardrails, off-topic scope guard, rate limiter (`12 req/min` default) & optional Gemini / OpenAI synthesis |
+- `LIVE_FORECAST=1` — Fetches 24-hour PM2.5 forecasts from **Open-Meteo / CAMS** (`Asia/Kolkata`).
+- `GEMINI_API_KEY=...` — Enables server-side **Google Gemini API** synthesis (`GEMINI_MODEL=gemini-flash-latest` default, fallback to `gemini-3.8-flash` & `gemini-3.5-flash-lite`). Users can also click **API KEY** inside **Ask Saans** to supply a per-tab key (`sessionStorage` + `x-gemini-api-key` header).
+- `OPENAI_API_KEY=...` — Optional fallback **OpenAI Responses API** (`OPENAI_MODEL=gpt-4.1-mini`).
+- `AI_RATE_LIMIT_MAX=12` & `AI_RATE_LIMIT_WINDOW_MS=60000` — Sliding-window rate limit for `/api/ask`.
+- `API_RATE_LIMIT_MAX=60` — Sliding-window rate limit for `/api/geocode` & `/api/forecast?force=1`.
+- `PORT=3000` — Local server port.

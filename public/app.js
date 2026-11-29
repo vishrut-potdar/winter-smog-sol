@@ -12,12 +12,15 @@ import {
   openAiDrawer, closeAiDrawer, setAiKeyBarOpen, renderChat, submitQuestion, startVoiceInput
 } from './js/assistant.js';
 import {
-  switchTab, startClock, setNotifOpen, renderNotifications, setSearchOpen,
-  renderCitySearch, switchCity, renderIndoor, calculateImpact, renderCommunity,
-  populateSelectors, syncCommuteDefaults, openProfileModal, renderAll, refreshForecast,
-  handleSearchKeydown, handleProfileSubmit, handleLogTrip, handleClearTrips,
-  handleCopyPlan, handleDownloadPlan, handleHotspotSubmit, handleSaveSnapshot,
-  handleExportPack, handleImportPack, handleClearSnapshots
+  switchTab, setSearchOpen, renderCitySearch, switchCity, refreshForecast, handleSearchKeydown
+} from './js/search.js';
+import {
+  startClock, setNotifOpen, renderNotifications, setNowNavigateHandler,
+  renderIndoor, populateSelectors, openProfileModal, handleProfileSubmit,
+  calculateImpact, syncCommuteDefaults, handleLogTrip, handleClearTrips,
+  renderCommunity, renderOffline, handleCopyPlan, handleDownloadPlan,
+  handleHotspotSubmit, handleSaveSnapshot, handleExportPack, handleImportPack, handleClearSnapshots,
+  renderAll
 } from './js/views.js';
 
 /**
@@ -36,6 +39,18 @@ function hydrateSession(meta, session, usingCache) {
   syncCommuteDefaults();
   syncAiControls(!usingCache);
   renderAll();
+}
+
+/**
+ * Updates active/aria-pressed toggle state for Live vs Demo forecast buttons.
+ * @param {boolean} live - Whether live forecast mode is active.
+ */
+function updateForecastModeUI(live) {
+  state.liveForecast = live;
+  $('modeLive').classList.toggle('on', live);
+  $('modeLive').setAttribute('aria-pressed', String(live));
+  $('modeDemo').classList.toggle('on', !live);
+  $('modeDemo').setAttribute('aria-pressed', String(!live));
 }
 
 /**
@@ -65,6 +80,7 @@ function bindTablistKeys(container, tabSelector, onActivate) {
  * Binds primary navbar tab clicks, roving-tabindex arrow navigation, and inner tablists.
  */
 function bindTabNav() {
+  setNowNavigateHandler(switchTab);
   for (const link of document.querySelectorAll('.nav-links a[data-tab], .brand[data-tab]')) {
     link.addEventListener('click', e => {
       e.preventDefault();
@@ -96,12 +112,6 @@ function bindTabNav() {
  */
 function bindEvents() {
   const on = (id, ev, fn) => $(id)?.addEventListener(ev, fn);
-  const setForecastMode = live => {
-    state.liveForecast = live;
-    $('modeLive').classList.toggle('on', live);
-    $('modeDemo').classList.toggle('on', !live);
-    refreshForecast({ force: true, silent: false, onUnbooted: init });
-  };
   const clearManualInputs = () => { $('manualAqi').value = ''; $('readingTime').value = ''; };
 
   on('btnBell', 'click', e => { e.stopPropagation(); setNotifOpen(!$('notifPanel').classList.contains('open')); });
@@ -121,8 +131,8 @@ function bindEvents() {
     else if ($('aiPanel').classList.contains('open')) { e.preventDefault(); closeAiDrawer({ returnFocus: true }); }
   });
 
-  on('modeDemo', 'click', () => setForecastMode(false));
-  on('modeLive', 'click', () => setForecastMode(true));
+  on('modeDemo', 'click', () => { updateForecastModeUI(false); refreshForecast({ force: true, silent: false, onUnbooted: init }); });
+  on('modeLive', 'click', () => { updateForecastModeUI(true); refreshForecast({ force: true, silent: false, onUnbooted: init }); });
   on('btnRefresh', 'click', () => refreshForecast({ force: true, silent: false, onUnbooted: init }));
   on('nowBtn', 'click', () => { state.scrubIdx = null; renderTimeline(state.session.forecast); });
   on('wPrev', 'click', () => $('wheelStrip').scrollBy({ top: -150, behavior: 'smooth' }));
@@ -132,7 +142,11 @@ function bindEvents() {
   on('radarRetryBtn', 'click', () => retryRadarMap(switchCity));
   for (const btn of document.querySelectorAll('.r-basemap-btn')) {
     btn.addEventListener('click', () => {
-      for (const b of document.querySelectorAll('.r-basemap-btn')) b.classList.toggle('active', b === btn);
+      for (const b of document.querySelectorAll('.r-basemap-btn')) {
+        const active = b === btn;
+        b.classList.toggle('active', active);
+        b.setAttribute('aria-pressed', String(active));
+      }
       setRadarBasemap(btn.dataset.base);
     });
   }
@@ -145,7 +159,12 @@ function bindEvents() {
   on('cancelProfileBtn', 'click', () => $('profileDialog').close());
   on('clearManualBtn', 'click', clearManualInputs);
   on('profileCity', 'change', clearManualInputs);
-  on('profileForm', 'submit', e => handleProfileSubmit(e, init));
+  on('profileForm', 'submit', e =>
+    handleProfileSubmit(e, {
+      onSaved: () => { syncCommuteDefaults(); renderAll(); calculateImpact(); },
+      onRefreshLive: () => refreshForecast({ onUnbooted: init })
+    })
+  );
 
   on('impactForm', 'input', calculateImpact);
   on('impactForm', 'submit', e => e.preventDefault());
@@ -156,16 +175,21 @@ function bindEvents() {
   for (const btn of document.querySelectorAll('#sevBtns .sevb')) {
     btn.addEventListener('click', () => {
       state.hotspotSev = Number(btn.dataset.s);
-      for (const b of document.querySelectorAll('#sevBtns .sevb')) b.classList.toggle('on', b === btn);
+      for (const b of document.querySelectorAll('#sevBtns .sevb')) {
+        const active = b === btn;
+        b.classList.toggle('on', active);
+        b.setAttribute('aria-pressed', String(active));
+      }
     });
   }
   on('cSubmit', 'click', handleHotspotSubmit);
 
-  on('offSave', 'click', handleSaveSnapshot);
+  const rerenderOffline = () => renderOffline(renderAll);
+  on('offSave', 'click', () => handleSaveSnapshot(rerenderOffline));
   on('offExport', 'click', handleExportPack);
   on('offImportBtn', 'click', () => $('offImport').click());
-  on('offImport', 'change', handleImportPack);
-  on('offClear', 'click', handleClearSnapshots);
+  on('offImport', 'change', () => handleImportPack(renderAll));
+  on('offClear', 'click', () => handleClearSnapshots(rerenderOffline));
 
   on('aiMain', 'click', () => ($('aiPanel').classList.contains('open') ? closeAiDrawer() : openAiDrawer()));
   on('aiClose', 'click', () => closeAiDrawer({ returnFocus: true }));
@@ -220,9 +244,7 @@ async function init() {
 
   try {
     const [meta, session] = await Promise.all([api('meta'), api('profile')]);
-    state.liveForecast = Boolean(session.liveForecastDefault);
-    $('modeLive').classList.toggle('on', state.liveForecast);
-    $('modeDemo').classList.toggle('on', !state.liveForecast);
+    updateForecastModeUI(Boolean(session.liveForecastDefault));
     hydrateSession(meta, session, false);
     saveOfflineCache(meta, session);
     calculateImpact();

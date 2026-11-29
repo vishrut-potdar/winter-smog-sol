@@ -40,7 +40,7 @@ function renderFallbackSvgMap(allCities, profile, reading, onSwitchCity) {
   const h = 340;
   const svg = svgEl('svg', {
     viewBox: `0 0 ${w} ${h}`,
-    style: 'width:100%;height:100%;display:block;background:#e4e1d7',
+    class: 'offline-map-svg',
     role: 'img',
     'aria-label': 'Interactive Indian CPCB station schematic map'
   });
@@ -55,7 +55,7 @@ function renderFallbackSvgMap(allCities, profile, reading, onSwitchCity) {
     const aqi = isCur ? reading.value : info.demoAqi;
     const col = markerColor(aqi);
     const g = svgEl('g', {
-      style: 'cursor:pointer',
+      class: 'offline-map-pin',
       tabindex: '0',
       role: 'button',
       'aria-label': `Switch to ${name}, AQI ${aqi}`

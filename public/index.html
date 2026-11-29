@@ -11,7 +11,10 @@
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@1,9..144,500;1,9..144,600&family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous">
   <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"></script>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/layout.css">
+  <link rel="stylesheet" href="css/features.css">
+  <link rel="stylesheet" href="css/responsive.css">
   <script type="module" src="app.js"></script>
 </head>
 <body id="top">
@@ -46,11 +49,11 @@
     </defs>
   </svg>
 
-  <canvas id="sky"></canvas>
-  <div id="grain"></div>
+  <canvas id="sky" aria-hidden="true"></canvas>
+  <div id="grain" aria-hidden="true"></div>
 
-  <main class="page" id="mainContent" tabindex="-1">
-    <!-- Floating Dual-Pill Navbar -->
+  <!-- Floating Dual-Pill Navbar -->
+  <header class="site-header">
     <nav class="navbar glass" id="nav" aria-label="Primary">
       <a class="brand" href="#tab-now" data-tab="now">
         <svg class="ic" aria-hidden="true"><use href="#i-brand"/></svg>
@@ -94,8 +97,8 @@
       </button>
 
       <div class="unit" role="group" aria-label="Forecast source">
-        <button id="modeDemo" type="button" class="on" title="Simulated diurnal scenario">DEMO</button>
-        <button id="modeLive" type="button" title="Live Open-Meteo / CAMS feed">LIVE</button>
+        <button id="modeDemo" type="button" class="on" aria-pressed="true" title="Simulated diurnal scenario">DEMO</button>
+        <button id="modeLive" type="button" aria-pressed="false" title="Live Open-Meteo / CAMS feed">LIVE</button>
       </div>
 
       <button class="ibtn" id="btnRefresh" type="button" aria-label="Refresh forecast" title="Refresh PM2.5 Forecast">
@@ -104,6 +107,9 @@
 
       <span class="clock" id="clock">--:--:--</span>
     </nav>
+  </header>
+
+  <main class="page" id="mainContent" tabindex="-1">
 
     <div class="net-banner" id="netBanner" role="status" aria-live="polite" hidden>
       <span class="net-dot" aria-hidden="true"></span>
@@ -113,15 +119,15 @@
 
     <!-- ==================== TAB 1: NOW ==================== -->
     <section class="tab on" id="tab-now" role="tabpanel" aria-labelledby="tab-btn-now">
-      <header class="hero" id="now">
-        <span class="sec-k"><b>01</b>Today · Air Quality Instrument</span>
+      <section class="hero" id="now" aria-label="Active city air quality summary">
+        <h2 class="sec-k"><b>01</b>Today · Air Quality Instrument</h2>
         <div class="today-grid">
           <div class="today-main">
-            <div class="today-city">
+            <h1 class="today-city">
               <svg class="ic" aria-hidden="true"><use href="#i-pin"/></svg>
               <span id="tCity">Delhi</span>
               <span class="sub" id="tSub">NCR · India</span>
-            </div>
+            </h1>
             <div class="today-date" id="tDate">WINTER SMOG MONITOR · ASIA/KOLKATA</div>
             <div class="today-temp">
               <span id="tAqi">428</span>
@@ -141,12 +147,12 @@
             <button class="obtn amber" id="enterAqiBtn" type="button">Enter CPCB AQI</button>
           </div>
         </div>
-      </header>
+      </section>
 
       <section class="module tl" id="timeline">
         <div class="tl-head">
-          <span class="sec-k"><b>02</b>PM2.5 Nowcast · Next 24 Hours</span>
-          <span class="sec-hint">HOVER · DRAG TO SCRUB</span>
+          <h2 class="sec-k"><b>02</b>PM2.5 Nowcast · Next 24 Hours</h2>
+          <span class="sec-hint">HOVER · DRAG · ARROWS TO SCRUB</span>
           <div class="tl-read" id="tlRead"></div>
           <button class="nowbtn" id="nowBtn" type="button">BACK TO NOW</button>
         </div>
@@ -160,7 +166,7 @@
       <div class="panels">
         <section class="module card-aqi" id="air">
           <div class="p-head">
-            <span class="sec-k"><b>03</b>Air Quality</span>
+            <h2 class="sec-k"><b>03</b>Air Quality</h2>
             <span class="sec-k" id="readingSourceTag">INDIA CPCB</span>
           </div>
           <div class="aqi-top">
@@ -181,7 +187,7 @@
 
         <section class="module card-wheel" id="wheel">
           <div class="wheel-head">
-            <span class="sec-k"><b>04</b>Household &amp; Conditions · Scroll</span>
+            <h2 class="sec-k"><b>04</b>Household &amp; Conditions · Scroll</h2>
             <div class="w-arrows">
               <button class="w-arrow" id="wPrev" type="button" aria-label="Previous card"><svg class="ic" aria-hidden="true"><use href="#i-up"/></svg></button>
               <button class="w-arrow" id="wNext" type="button" aria-label="Next card"><svg class="ic" aria-hidden="true"><use href="#i-down"/></svg></button>
@@ -194,7 +200,7 @@
 
       <section class="module" id="planner">
         <div class="p-head">
-          <span class="sec-k"><b>05</b>Personalized Daily Action Plan</span>
+          <h2 class="sec-k"><b>05</b>Personalized Daily Action Plan</h2>
           <span class="sec-k" id="checklistProgress">0 / 5 DONE TODAY</span>
         </div>
         <div class="routine-strip" id="timelineList"></div>
@@ -215,16 +221,16 @@
 
       <div class="module">
         <div class="p-head">
-          <span class="sec-k"><b>01</b>Interactive Indian Cities AQI Map</span>
+          <h2 class="sec-k"><b>01</b>Interactive Indian Cities AQI Map</h2>
           <span class="sec-k" id="radarSubhead">Click any city pin to switch profile</span>
         </div>
 
         <div class="radar-head">
           <span class="rtime-badge"><span class="live-dot" aria-hidden="true"></span><span id="radarStatusTxt">38 CPCB SCENARIO STATIONS</span></span>
-          <div class="radar-base-toggles" id="rBaseToggle">
-            <button class="r-basemap-btn active" type="button" data-base="street">Street</button>
-            <button class="r-basemap-btn" type="button" data-base="terrain">Terrain</button>
-            <button class="r-basemap-btn" type="button" data-base="satellite">Satellite</button>
+          <div class="radar-base-toggles" id="rBaseToggle" role="group" aria-label="Map basemap style">
+            <button class="r-basemap-btn active" type="button" data-base="street" aria-pressed="true">Street</button>
+            <button class="r-basemap-btn" type="button" data-base="terrain" aria-pressed="false">Terrain</button>
+            <button class="r-basemap-btn" type="button" data-base="satellite" aria-pressed="false">Satellite</button>
           </div>
         </div>
 
@@ -246,7 +252,7 @@
 
       <section class="module" id="radarAlertsSection">
         <div class="p-head">
-          <span class="sec-k"><b>02</b>Active Smog &amp; Exposure Signals</span>
+          <h2 class="sec-k"><b>02</b>Active Smog &amp; Exposure Signals</h2>
           <span class="sec-k">Multi-factor triage</span>
         </div>
         <div id="sevList"></div>
@@ -261,7 +267,7 @@
       <div class="two-col indoor-cols">
         <section class="module">
           <div class="p-head">
-            <span class="sec-k"><b>01</b>Indoor Protection Readiness</span>
+            <h2 class="sec-k"><b>01</b>Indoor Protection Readiness</h2>
             <span class="sec-k" id="readinessLabel">—</span>
           </div>
           <div id="indoorPie" class="pie-box"></div>
@@ -270,7 +276,7 @@
 
         <section class="module">
           <div class="p-head">
-            <span class="sec-k"><b>02</b>Affordable Indoor Air Advisor</span>
+            <h2 class="sec-k"><b>02</b>Affordable Indoor Air Advisor</h2>
             <div class="tab-group" role="tablist" aria-label="Filter indoor recommendations by cost">
               <button type="button" role="tab" aria-selected="true" class="tab-btn active" data-tier="all">All</button>
               <button type="button" role="tab" aria-selected="false" class="tab-btn" data-tier="free">₹0 Habits</button>
@@ -288,7 +294,7 @@
       <div class="two-col commute-cols">
         <section class="module">
           <div class="p-head">
-            <span class="sec-k"><b>01</b>Sustainable Commute &amp; Exposure Trade-off</span>
+            <h2 class="sec-k"><b>01</b>Sustainable Commute &amp; Exposure Trade-off</h2>
             <span class="sec-k">India GHG Factors</span>
           </div>
 
@@ -331,14 +337,14 @@
           </div>
 
           <div class="graph-block">
-            <div class="p-head"><span class="sec-k"><b>02</b>Modes Ranked for Today’s AQI</span><span class="sec-k">Click bar to compare</span></div>
+            <div class="p-head"><h2 class="sec-k"><b>02</b>Modes Ranked for Today’s AQI</h2><span class="sec-k">Click bar to compare</span></div>
             <div id="commuteGraph" class="svg-wrap"></div>
           </div>
         </section>
 
         <section class="module">
           <div class="p-head">
-            <span class="sec-k"><b>03</b>Impact Tracker</span>
+            <h2 class="sec-k"><b>03</b>Impact Tracker</h2>
             <button id="clearTripsBtn" type="button" class="n-clear" disabled>CLEAR HISTORY</button>
           </div>
           <p class="a-b" id="trackerTotals">0.00 kg avoided · 0 km · 0 switches</p>
@@ -353,11 +359,11 @@
       <div class="comm-grid">
         <section class="module">
           <div class="p-head">
-            <span class="sec-k"><b>01</b>Collective Clean-Air Plan</span>
+            <h2 class="sec-k"><b>01</b>Collective Clean-Air Plan</h2>
             <div class="tab-group" role="tablist" aria-label="Community group type">
-              <button type="button" role="tab" aria-selected="true" class="tab-btn active" data-audience="rwa">RWA</button>
-              <button type="button" role="tab" aria-selected="false" class="tab-btn" data-audience="school">School</button>
-              <button type="button" role="tab" aria-selected="false" class="tab-btn" data-audience="workplace">Workplace</button>
+              <button type="button" role="tab" aria-selected="true" tabindex="0" class="tab-btn active" data-audience="rwa">RWA</button>
+              <button type="button" role="tab" aria-selected="false" tabindex="-1" class="tab-btn" data-audience="school">School</button>
+              <button type="button" role="tab" aria-selected="false" tabindex="-1" class="tab-btn" data-audience="workplace">Workplace</button>
             </div>
           </div>
           <div id="communityChecklist" class="community-checklist"></div>
@@ -371,15 +377,15 @@
 
         <section class="module">
           <div class="p-head">
-            <span class="sec-k"><b>02</b>Report Local Smog Hotspot</span>
+            <h2 class="sec-k"><b>02</b>Report Local Smog Hotspot</h2>
             <span class="sec-k">Geo-fenced · 3 km</span>
           </div>
           <div class="geofence"><span class="gdot" aria-hidden="true"></span><span id="geoInfo">Fence: 3 km around Delhi</span></div>
-          <div class="chipgrid" id="typeChips"></div>
-          <div class="sevrow" id="sevBtns">
-            <button class="sevb s1" type="button" data-s="1">Low</button>
-            <button class="sevb s2 on" type="button" data-s="2">Moderate</button>
-            <button class="sevb s3" type="button" data-s="3">High</button>
+          <div class="chipgrid" id="typeChips" role="group" aria-label="Hotspot category"></div>
+          <div class="sevrow" id="sevBtns" role="group" aria-label="Hotspot severity">
+            <button class="sevb s1" type="button" data-s="1" aria-pressed="false">Low</button>
+            <button class="sevb s2 on" type="button" data-s="2" aria-pressed="true">Moderate</button>
+            <button class="sevb s3" type="button" data-s="3" aria-pressed="false">High</button>
           </div>
           <textarea class="cnote" id="cNote" aria-label="Hotspot details" placeholder="Optional detail — street/gate name, open waste burning, idling buses…" maxlength="180"></textarea>
           <button class="submitbtn" id="cSubmit" type="button"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>File report</button>
@@ -393,7 +399,7 @@
       <div class="src-grid">
         <section class="module">
           <div class="p-head">
-            <span class="sec-k"><b>01</b>Reviewed Scientific Sources</span>
+            <h2 class="sec-k"><b>01</b>Reviewed Scientific Sources</h2>
             <span class="sec-k">CPCB · MoHFW · EPA · WHO</span>
           </div>
           <div id="sourceList"></div>
@@ -404,7 +410,7 @@
 
         <section class="module">
           <div class="p-head">
-            <span class="sec-k"><b>02</b>Winter Smog Research &amp; SDGs</span>
+            <h2 class="sec-k"><b>02</b>Winter Smog Research &amp; SDGs</h2>
             <span class="sec-k">SDG 3 · 11 · 13</span>
           </div>
           <div id="scienceAndSdgList"></div>
@@ -417,7 +423,7 @@
       <div class="off-grid">
         <section class="module">
           <div class="p-head">
-            <span class="sec-k"><b>01</b>Offline Field Pack</span>
+            <h2 class="sec-k"><b>01</b>Offline Field Pack</h2>
             <span class="sec-k">On this device</span>
           </div>
           <div id="offRows"></div>
@@ -427,12 +433,12 @@
             <button class="obtn" id="offImportBtn" type="button"><svg class="ic" aria-hidden="true"><use href="#i-dl"/></svg>Import</button>
             <button class="obtn" id="offClear" type="button"><svg class="ic" aria-hidden="true"><use href="#i-trash"/></svg>Clear</button>
           </div>
-          <input type="file" id="offImport" accept=".json" hidden>
+          <input type="file" id="offImport" accept=".json" aria-label="Import field pack JSON file" hidden>
         </section>
 
         <section class="module">
           <div class="p-head">
-            <span class="sec-k"><b>02</b>Snapshot History</span>
+            <h2 class="sec-k"><b>02</b>Snapshot History</h2>
             <span class="sec-k">Local only</span>
           </div>
           <div id="histList"></div>
@@ -442,12 +448,12 @@
         </section>
       </div>
     </section>
-
-    <footer class="foot">
-      <span>SAANS · CPCB · OPEN-METEO · INDIA GHG · SDG 3, 11 &amp; 13</span>
-      <span id="footUp">—</span>
-    </footer>
   </main>
+
+  <footer class="foot">
+    <span>SAANS · CPCB · OPEN-METEO · INDIA GHG · SDG 3, 11 &amp; 13</span>
+    <span id="footUp">—</span>
+  </footer>
 
   <!-- ============ FLOATING ASK SAANS + VOICE BUTTON ============ -->
   <div class="aibtn" id="aiBtn" role="group" aria-label="Saans AI Assistant">

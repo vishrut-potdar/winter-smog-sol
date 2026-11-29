@@ -415,6 +415,18 @@ test('memory fallback store and Vercel serverless api/index.mjs handler work end
     });
     assert.equal(fnProf.status, 200);
     assert.match(fnProf.headers.get('set-cookie') || '', /; Secure/);
+
+    // Vercel rewrite query format (/api/index.mjs?__path=...)
+    const rwMeta = await fetch(fnOrigin + '/api/index.mjs?__path=meta');
+    assert.equal(rwMeta.status, 200);
+    const rwMetaJson = await rwMeta.json();
+    assert.ok(Object.hasOwn(rwMetaJson.cities, 'Delhi'));
+
+    const rwFc = await fetch(fnOrigin + '/api/index.mjs?__path=forecast&city=Jaipur&live=0&force=1');
+    assert.equal(rwFc.status, 200);
+    const rwFcJson = await rwFc.json();
+    assert.equal(rwFcJson.city, 'Jaipur');
+    assert.equal(rwFcJson.rows.length, 8);
   } finally {
     await new Promise((resolve, reject) => memApp.close(err => (err ? reject(err) : resolve())));
     await new Promise((resolve, reject) => fnServer.close(err => (err ? reject(err) : resolve())));

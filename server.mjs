@@ -397,7 +397,10 @@ export function createHandler({
     );
 
     const url = new URL(req.url || '/', 'http://localhost');
-    const path = url.pathname;
+    let path = url.pathname;
+    if ((path === '/api/index.mjs' || path === '/api/index') && url.searchParams.has('__path')) {
+      path = '/api/' + url.searchParams.get('__path').replace(/^\/+/, '');
+    }
     const method = req.method;
 
     if (method === 'GET' && ASSETS.has(path)) {
@@ -443,17 +446,29 @@ export function createHandler({
       /(?:^|;\s*)saans_session=([0-9a-f-]{36})(?:;|$)/
     )?.[1];
     let row = sessionId && store.getProfile(sessionId);
+    const secureFlag = req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
+    const cookiesToSet = [];
 
     if (!row) {
       sessionId = randomUUID();
-      const defaultSettings = JSON.stringify(DEFAULT_PROFILE);
+      let initialProfile = DEFAULT_PROFILE;
+      if (process.env.VERCEL === '1') {
+        const encoded = req.headers.cookie?.match(/(?:^|;\s*)saans_profile=([^;]+)/)?.[1];
+        if (encoded) {
+          try {
+            initialProfile = validateProfile(JSON.parse(decodeURIComponent(encoded)));
+          } catch {
+            initialProfile = DEFAULT_PROFILE;
+          }
+        }
+      }
+      const defaultSettings = JSON.stringify(initialProfile);
       store.insertProfile(sessionId, defaultSettings, '{}', '[]');
       row = { settings: defaultSettings, checklist: '{}', pledges: '[]' };
-      const secureFlag = req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
-      res.setHeader(
-        'Set-Cookie',
+      cookiesToSet.push(
         `${COOKIE_NAME}=${sessionId}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000${secureFlag}`
       );
+      res.setHeader('Set-Cookie', cookiesToSet);
     }
 
     const currentProfile = normalizeProfile(JSON.parse(row.settings));
@@ -469,6 +484,12 @@ export function createHandler({
         const serialized = JSON.stringify(nextProfile);
         store.updateSettings(serialized, sessionId);
         row = { ...row, settings: serialized };
+        if (process.env.VERCEL === '1') {
+          cookiesToSet.push(
+            `saans_profile=${encodeURIComponent(serialized)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000${secureFlag}`
+          );
+          res.setHeader('Set-Cookie', cookiesToSet);
+        }
         return json(200, hydrateSession(sessionId, row));
       }
 

@@ -256,7 +256,7 @@ function switchTab(tabId) {
   for (const link of document.querySelectorAll('.nav-links a[data-tab]')) {
     link.classList.toggle('active', link.dataset.tab === tabId);
   }
-  if (tabId === 'radar') {
+  if (tabId === 'radar' && state.meta && state.session) {
     setTimeout(() => renderRadarMap(), 50);
   }
   window.scrollTo({ top: 0, behavior: 'auto' });
@@ -1723,15 +1723,16 @@ function renderAll() {
   drawSkyFrame();
 }
 
-function bindEvents() {
-  // Nav tabs
+function bindTabNav() {
   for (const link of document.querySelectorAll('.nav-links a[data-tab], .brand[data-tab]')) {
     link.addEventListener('click', e => {
       e.preventDefault();
       switchTab(link.dataset.tab);
     });
   }
+}
 
+function bindEvents() {
   // Bell notifications
   $('btnBell').addEventListener('click', e => {
     e.stopPropagation();
@@ -2052,6 +2053,7 @@ function bindEvents() {
 async function init() {
   startSky();
   startClock();
+  bindTabNav();
   try {
     const [meta, session] = await Promise.all([api('meta'), api('profile')]);
     state.meta = meta;

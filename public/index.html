@@ -105,6 +105,12 @@
       <span class="clock" id="clock">--:--:--</span>
     </nav>
 
+    <div class="net-banner" id="netBanner" role="status" aria-live="polite" hidden>
+      <span class="net-dot" aria-hidden="true"></span>
+      <span class="net-msg" id="netMsg"></span>
+      <button class="net-retry" id="netRetryBtn" type="button">Retry</button>
+    </div>
+
     <!-- ==================== TAB 1: NOW ==================== -->
     <section class="tab on" id="tab-now">
       <header class="hero" id="now">
@@ -224,6 +230,10 @@
 
         <div class="radar-map-wrap">
           <div id="radarMap"></div>
+          <div class="radar-map-notice" id="radarMapNotice" hidden>
+            <span id="radarMapNoticeText">Map tiles unavailable offline — station markers and alerts below remain active.</span>
+            <button class="obtn" id="radarRetryBtn" type="button">Retry Map</button>
+          </div>
           <div class="radar-overlay-ctrls">
             <button class="radar-map-btn" id="rBtnCenter" type="button" title="Center on active city" aria-label="Center map"><svg class="ic"><use href="#i-locate"/></svg></button>
             <button class="radar-map-btn" id="rBtnZoomIn" type="button" title="Zoom in" aria-label="Zoom in"><svg class="ic"><use href="#i-plus"/></svg></button>

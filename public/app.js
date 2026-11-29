@@ -17,7 +17,11 @@ const state = {
   hotspotSev: 2,
   hotspots: JSON.parse(localStorage.getItem('saans_hotspots') || '[]'),
   snapshots: JSON.parse(localStorage.getItem('saans_snapshots') || '[]'),
-  basemap: 'street'
+  basemap: 'street',
+  online: typeof navigator === 'undefined' ? true : navigator.onLine !== false,
+  usingCache: false,
+  booted: false,
+  eventsBound: false
 };
 
 let forecastAbort;
@@ -28,6 +32,64 @@ let geocodeTimer;
 let leafletMap = null;
 let leafletTileLayer = null;
 let leafletMarkers = [];
+let tileErrorCount = 0;
+
+const CACHE_META_KEY = 'saans_cached_meta';
+const CACHE_SESSION_KEY = 'saans_cached_session';
+const CACHE_TIME_KEY = 'saans_cached_at';
+
+function saveOfflineCache(meta, session) {
+  if (!meta || !session) return;
+  try {
+    localStorage.setItem(CACHE_META_KEY, JSON.stringify(meta));
+    localStorage.setItem(CACHE_SESSION_KEY, JSON.stringify(session));
+    localStorage.setItem(
+      CACHE_TIME_KEY,
+      new Date().toLocaleTimeString('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false
+      }) + ' IST'
+    );
+  } catch {
+    // Ignore storage quota errors cleanly
+  }
+}
+
+function loadOfflineCache() {
+  try {
+    const meta = JSON.parse(localStorage.getItem(CACHE_META_KEY) || 'null');
+    const session = JSON.parse(localStorage.getItem(CACHE_SESSION_KEY) || 'null');
+    const savedAt = localStorage.getItem(CACHE_TIME_KEY) || 'earlier';
+    if (meta?.cities && session?.profile?.city) return { meta, session, savedAt };
+  } catch {}
+  return null;
+}
+
+function setConnectionState(mode, customMsg = '') {
+  const banner = $('netBanner');
+  if (!banner) return;
+  if (mode === 'online') {
+    state.online = true;
+    state.usingCache = false;
+    banner.hidden = true;
+    banner.classList.remove('offline', 'error');
+    return;
+  }
+  state.online = mode !== 'offline';
+  banner.classList.remove('offline', 'error');
+  banner.classList.add(mode === 'offline' ? 'offline' : 'error');
+  const city = state.session?.profile?.city;
+  $('netMsg').textContent =
+    customMsg ||
+    (mode === 'offline'
+      ? city
+        ? `Offline — Mobile data or network unavailable. Showing cached data for ${city}; live updates resume when back online.`
+        : 'Offline — No network connection. Check mobile data or Wi-Fi and tap Retry.'
+      : 'Could not reach the Saans server. Showing last available data.');
+  banner.hidden = false;
+}
 
 const BAND_COLORS = {
   good: '#4e9a3b',
@@ -58,18 +120,47 @@ const BASEMAPS = {
 async function api(path, method = 'GET', body, signal, extraHeaders = {}) {
   const headers = { ...extraHeaders };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
-  const res = await fetch('/api/' + path, {
-    method,
-    signal,
-    ...(Object.keys(headers).length ? { headers } : {}),
-    ...(body !== undefined ? { body: JSON.stringify(body) } : {})
-  });
-  const data = await res.json();
+  const reqSignal = signal || (typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(12000) : undefined);
+
+  let res;
+  try {
+    res = await fetch('/api/' + path, {
+      method,
+      signal: reqSignal,
+      ...(Object.keys(headers).length ? { headers } : {}),
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {})
+    });
+  } catch (err) {
+    if (err?.name === 'AbortError' && signal?.aborted) throw err;
+    const isOff = typeof navigator !== 'undefined' && navigator.onLine === false;
+    const netErr = new Error(
+      isOff
+        ? 'You are offline — check mobile data or Wi-Fi.'
+        : 'Connection timed out or server unreachable.'
+    );
+    netErr.isNetwork = true;
+    setConnectionState(isOff ? 'offline' : 'error');
+    throw netErr;
+  }
+
+  let data = {};
+  try {
+    data = await res.json();
+  } catch {
+    data = {};
+  }
+
   if (!res.ok) {
-    const err = new Error(data.error || 'Request failed.');
+    const err = new Error(data.error || `Request failed (${res.status}).`);
     err.status = res.status;
     if (data.retryAfterSeconds) err.retryAfterSeconds = data.retryAfterSeconds;
     throw err;
+  }
+
+  if (typeof navigator === 'undefined' || navigator.onLine !== false) {
+    if (!state.online || state.usingCache || !$('netBanner')?.hidden) {
+      setConnectionState('online');
+    }
   }
   return data;
 }
@@ -446,6 +537,10 @@ function renderCitySearch(query = '') {
 }
 
 async function switchCity(city, customCity = null) {
+  if (!state.session) {
+    toast('Offline — city switching requires a connection.');
+    return;
+  }
   try {
     const nextProfile = {
       ...state.session.profile,
@@ -457,6 +552,7 @@ async function switchCity(city, customCity = null) {
       time: ''
     };
     state.session = await api('profile', 'PUT', nextProfile);
+    saveOfflineCache(state.meta, state.session);
     state.dismissedNotifs = false;
     state.scrubIdx = null;
     if (state.messages.length === 1 && state.messages[0].role === 'bot') {
@@ -472,8 +568,8 @@ async function switchCity(city, customCity = null) {
     }
     calculateImpact();
     toast(`Switched to ${city}`);
-  } catch {
-    toast('Could not switch city.');
+  } catch (err) {
+    toast(err?.isNetwork ? 'Offline — cannot switch city until back online.' : (err?.message || 'Could not switch city.'));
   }
 }
 
@@ -928,8 +1024,9 @@ async function toggleActionDone(actionId) {
   try {
     const res = await api('checklist', 'PUT', { date: todayKey(), completed: [...current] });
     state.session.checklist = res.checklist;
-  } catch {
-    toast('Could not save checklist.');
+    saveOfflineCache(state.meta, state.session);
+  } catch (err) {
+    toast(err?.isNetwork ? 'Offline — checklist change cannot sync right now.' : 'Could not save checklist.');
   }
   renderPlanner();
 }
@@ -1039,6 +1136,11 @@ function renderRadarMap() {
 
   if (!window.L) {
     // Offline fallback SVG map of India cities
+    const notice = $('radarMapNotice');
+    if (notice) {
+      $('radarMapNoticeText').textContent = 'Map library unavailable offline — schematic station map shown below.';
+      notice.hidden = false;
+    }
     const w = 680;
     const h = 340;
     const svg = svgEl('svg', { viewBox: `0 0 ${w} ${h}`, style: 'width:100%;height:100%;display:block;background:#e4e1d7' });
@@ -1064,11 +1166,35 @@ function renderRadarMap() {
     return;
   }
 
+  const notice = $('radarMapNotice');
+  if (notice) {
+    if (navigator.onLine === false) {
+      $('radarMapNoticeText').textContent = 'Map tiles unavailable offline — station pins & alerts remain interactive.';
+      notice.hidden = false;
+    } else {
+      notice.hidden = true;
+    }
+  }
+
   if (!leafletMap) {
     leafletMap = window.L.map('radarMap', { zoomControl: false }).setView([activeInfo.lat, activeInfo.lon], 5);
     leafletTileLayer = window.L.tileLayer(BASEMAPS[state.basemap] || BASEMAPS.street, {
       attribution: 'Tiles &copy; Esri'
     }).addTo(leafletMap);
+    leafletTileLayer.on('tileload', () => {
+      tileErrorCount = 0;
+      if ($('radarMapNotice')) $('radarMapNotice').hidden = true;
+    });
+    leafletTileLayer.on('tileerror', () => {
+      tileErrorCount++;
+      if ((tileErrorCount >= 3 || navigator.onLine === false) && $('radarMapNotice')) {
+        $('radarMapNoticeText').textContent =
+          navigator.onLine === false
+            ? 'Map tiles unavailable offline — station pins & alerts remain interactive.'
+            : 'Map tiles failed to load — tap Retry Map or inspect station alerts below.';
+        $('radarMapNotice').hidden = false;
+      }
+    });
   } else {
     leafletMap.invalidateSize();
     leafletMap.setView([activeInfo.lat, activeInfo.lon], 6);
@@ -1309,9 +1435,11 @@ async function calculateImpact() {
     renderImpactPie();
     renderNotifications();
     $('logTripBtn').disabled = false;
-  } catch {
+  } catch (err) {
     if (!impactAbort.signal.aborted) {
-      $('exposureCompare').textContent = 'Comparison unavailable.';
+      $('exposureCompare').textContent = err?.isNetwork
+        ? 'Offline — live commute recalculation resumes when connected.'
+        : 'Comparison unavailable.';
     }
   }
 }
@@ -1393,9 +1521,11 @@ function renderCommunity() {
         try {
           const res = await api('pledges', 'PUT', { pledges: [...next] });
           state.session.pledges = res.pledges;
+          saveOfflineCache(state.meta, state.session);
           $('communityPreview').textContent = buildCommunityShareText();
-        } catch {
-          $('shareStatus').textContent = 'SAVE ERROR';
+        } catch (err) {
+          $('shareStatus').textContent = err?.isNetwork ? 'OFFLINE' : 'SAVE ERROR';
+          toast(err?.isNetwork ? 'Offline — pledges will sync when back online.' : 'Could not save pledges.');
         }
       });
       const wrap = el('div');
@@ -1652,6 +1782,53 @@ function closeAiDrawer() {
   $('aiPanel').setAttribute('aria-hidden', 'true');
 }
 
+function buildLocalOfflineReply(question) {
+  const q = String(question || '').trim();
+  if (/chest pain|struggl.*breath|cannot breathe|can.t breathe|difficulty breathing|shortness of breath|fainting/i.test(q)) {
+    return {
+      mode: 'Safety guidance',
+      topic: 'urgent_medical',
+      title: 'Seek urgent medical care immediately',
+      summary: 'Chest pain, severe wheezing, fainting, or difficulty breathing requires immediate in-person medical evaluation — call local emergency services right away.',
+      exposureNote: 'Stay indoors in the cleanest smoke-free room while seeking help.',
+      emissionsNote: '',
+      steps: [
+        'Call emergency medical services or visit the nearest clinic immediately.',
+        'Follow any existing doctor-prescribed rescue plan while seeking care.'
+      ],
+      sources: [],
+      followUps: []
+    };
+  }
+
+  const profile = state.session?.profile;
+  const reading = state.session?.reading;
+  const forecast = state.session?.forecast;
+  const city = profile?.city || 'your city';
+  const aqi = reading?.value ?? '--';
+  const band = reading?.band?.label || 'Unknown';
+  const best = forecast?.bestSlot?.label || '14:00';
+  const peak = forecast?.peakSlot?.label || '06:00';
+  const planSteps = (state.session?.plan?.actions || []).slice(0, 2).map(a => a.step);
+
+  return {
+    mode: 'Device Offline Fallback',
+    topic: 'offline_fallback',
+    title: `Offline cached guidance for ${city} (AQI ${aqi})`,
+    summary: `Mobile data or the Saans server is unreachable right now. Based on your last cached ${city} snapshot (AQI ${aqi} · ${band}), avoid peak haze around ${peak} and aim for brief outdoor/ventilation activity near ${best}.`,
+    exposureNote: reading?.band?.summary || 'Keep indoor rooms sealed during smog peaks.',
+    emissionsNote: 'Avoid idling engines and open waste burning.',
+    steps: planSteps.length
+      ? planSteps
+      : [
+          `Limit outdoor exertion near busy roads until ${best}.`,
+          'Reconnect to mobile data or Wi-Fi for live Gemini/server guidance.'
+        ],
+    sources: [],
+    followUps: ['Can children play outside today?', 'When should we open windows today?']
+  };
+}
+
 async function submitQuestion(text) {
   const question = text.trim();
   if (!question) return;
@@ -1688,8 +1865,15 @@ async function submitQuestion(text) {
         loading.textContent = err.message;
         $('aiModeLabel').textContent = 'Rate limited';
         toast(err.message);
+      } else if (err?.isNetwork || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
+        const offlineReply = buildLocalOfflineReply(question);
+        $('aiModeLabel').textContent = offlineReply.mode;
+        state.messages.push({ role: 'bot', data: offlineReply });
+        renderChat();
+        toast('Offline — showing cached device guidance');
       } else {
-        loading.textContent = 'Answer unavailable. Please try again.';
+        loading.classList.add('msg-blocked');
+        loading.textContent = err?.message || 'Answer unavailable. Please try again.';
       }
     }
   }
@@ -1721,6 +1905,10 @@ function startVoiceInput() {
 
 /* ================= FORECAST & PROFILE MODAL ================= */
 async function refreshForecast({ force = false, silent = false } = {}) {
+  if (!state.session) {
+    await init();
+    return;
+  }
   forecastAbort?.abort();
   forecastAbort = new AbortController();
   $('btnRefresh').querySelector('.ic').classList.add('spin');
@@ -1744,6 +1932,7 @@ async function refreshForecast({ force = false, silent = false } = {}) {
 
     state.session = freshSession;
     state.session.forecast = forecastData;
+    saveOfflineCache(state.meta, state.session);
     state.scrubIdx = null;
     renderAll();
     if ($('tab-radar').classList.contains('on')) {
@@ -1758,8 +1947,14 @@ async function refreshForecast({ force = false, silent = false } = {}) {
         toast(`Data refreshed (${city} · Demo mode)`);
       }
     }
-  } catch {
-    if (!forecastAbort.signal.aborted) toast('Refresh failed — check server connection.');
+  } catch (err) {
+    if (!forecastAbort.signal.aborted) {
+      toast(
+        err?.isNetwork
+          ? 'Offline — showing last cached forecast.'
+          : 'Refresh failed — check server connection.'
+      );
+    }
   } finally {
     $('btnRefresh').querySelector('.ic').classList.remove('spin');
   }
@@ -1948,6 +2143,15 @@ function bindEvents() {
   $('radAlertJumpBtn').addEventListener('click', () => {
     $('radarAlertsSection').scrollIntoView({ behavior: 'smooth' });
   });
+  $('radarRetryBtn')?.addEventListener('click', () => {
+    tileErrorCount = 0;
+    if ($('radarMapNotice')) $('radarMapNotice').hidden = true;
+    if (leafletTileLayer) {
+      leafletTileLayer.setUrl(BASEMAPS[state.basemap] || BASEMAPS.street);
+    } else {
+      renderRadarMap();
+    }
+  });
   for (const btn of document.querySelectorAll('.r-basemap-btn')) {
     btn.addEventListener('click', () => {
       state.basemap = btn.dataset.base;
@@ -2008,6 +2212,7 @@ function bindEvents() {
 
     try {
       state.session = await api('profile', 'PUT', payload);
+      saveOfflineCache(state.meta, state.session);
       $('profileDialog').close();
       state.dismissedNotifs = false;
       syncCommuteDefaults();
@@ -2016,7 +2221,9 @@ function bindEvents() {
       calculateImpact();
       toast('Profile saved');
     } catch (err) {
-      $('profileError').textContent = err.message;
+      $('profileError').textContent = err?.isNetwork
+        ? 'Offline — connect to mobile data or Wi-Fi to save profile changes.'
+        : err.message;
     } finally {
       submitBtn.disabled = false;
     }
@@ -2043,10 +2250,12 @@ function bindEvents() {
     try {
       await api('trips', 'POST', currentTripPayload());
       await reloadTrips();
+      saveOfflineCache(state.meta, state.session);
       $('tripStatus').textContent = 'LOGGED';
       toast('Commute switch logged');
-    } catch {
-      $('tripStatus').textContent = 'FAILED';
+    } catch (err) {
+      $('tripStatus').textContent = err?.isNetwork ? 'OFFLINE' : 'FAILED';
+      if (err?.isNetwork) toast('Offline — cannot log trip until back online.');
     } finally {
       calculateImpact();
     }
@@ -2056,6 +2265,7 @@ function bindEvents() {
     try {
       await api('trips', 'DELETE');
       await reloadTrips();
+      saveOfflineCache(state.meta, state.session);
       $('tripStatus').textContent = 'CLEARED';
     } catch {
       toast('Could not clear history.');
@@ -2227,16 +2437,51 @@ function bindEvents() {
   for (const chip of document.querySelectorAll('#aiChips .chip')) {
     chip.addEventListener('click', () => submitQuestion(chip.dataset.question));
   }
+
+  $('netRetryBtn')?.addEventListener('click', async () => {
+    $('netRetryBtn').disabled = true;
+    try {
+      if (!state.booted || state.usingCache) {
+        await init();
+      } else {
+        await refreshForecast({ force: true, silent: false });
+      }
+    } finally {
+      $('netRetryBtn').disabled = false;
+    }
+  });
+
+  window.addEventListener('offline', () => {
+    setConnectionState('offline');
+    toast('Connection lost — switched to offline mode');
+  });
+
+  window.addEventListener('online', () => {
+    toast('Back online — syncing latest data…');
+    if (!state.booted || state.usingCache) {
+      init();
+    } else {
+      setConnectionState('online');
+      refreshForecast({ force: true, silent: true });
+    }
+  });
 }
 
 async function init() {
-  startSky();
-  startClock();
-  bindTabNav();
+  if (!state.eventsBound) {
+    startSky();
+    startClock();
+    bindTabNav();
+    bindEvents();
+    state.eventsBound = true;
+  }
+
   try {
     const [meta, session] = await Promise.all([api('meta'), api('profile')]);
     state.meta = meta;
     state.session = session;
+    state.booted = true;
+    state.usingCache = false;
     state.liveForecast = Boolean(session.liveForecastDefault);
     $('modeLive').classList.toggle('on', state.liveForecast);
     $('modeDemo').classList.toggle('on', !state.liveForecast);
@@ -2246,15 +2491,44 @@ async function init() {
     populateSelectors();
     syncCommuteDefaults();
     renderAll();
-    bindEvents();
+    saveOfflineCache(meta, session);
     calculateImpact();
+    setConnectionState(navigator.onLine === false ? 'offline' : 'online');
 
     if (state.liveForecast) {
       refreshForecast();
     }
-  } catch {
-    $('readNote').textContent = 'Could not connect to the Saans server. Reload to retry.';
+  } catch (err) {
+    const cached = loadOfflineCache();
+    const isOff = navigator.onLine === false || err?.isNetwork;
+    if (cached && !state.booted) {
+      state.meta = cached.meta;
+      state.session = cached.session;
+      state.booted = true;
+      state.usingCache = true;
+      $('editProfileBtn').disabled = false;
+      populateSelectors();
+      syncCommuteDefaults();
+      syncAiControls(false);
+      renderAll();
+      setConnectionState(
+        'offline',
+        `Offline — Loaded cached ${cached.session.profile.city} data (${cached.savedAt}). Tap Retry when mobile data returns.`
+      );
+    } else if (!state.booted) {
+      setConnectionState(
+        isOff ? 'offline' : 'error',
+        isOff
+          ? 'Offline — Mobile data or Wi-Fi unavailable. Reconnect and tap Retry.'
+          : 'Could not connect to the Saans server. Tap Retry to reconnect.'
+      );
+      $('readNote').textContent = 'Connection unavailable — check mobile data or Wi-Fi and tap Retry above.';
+    }
   }
 }
+
+window.addEventListener('unhandledrejection', e => {
+  if (e?.reason?.name === 'AbortError') e.preventDefault();
+});
 
 init();

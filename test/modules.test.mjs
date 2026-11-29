@@ -410,6 +410,9 @@ test('static HTML/CSS/JS assertions enforce ARIA, Leaflet SRI, module entrypoint
   assert.ok((html.match(/<h2\b/g) || []).length >= 10, 'Expected section <h2> headings across views');
   assert.match(html, /<canvas id="sky" aria-hidden="true">/);
   assert.match(html, /<input type="file" id="offImport"[^>]*aria-label="Import field pack JSON file"/);
+  assert.match(html, /id="aiPanel"[^>]*\binert\b/);
+  assert.match(html, /id="tlRead"[^>]*aria-live="polite"/);
+  assert.match(html, /tabindex="0"[^>]*data-tier="all"/);
   const mainStart = html.indexOf('<main ');
   const mainEnd = html.indexOf('</main>');
   const headerIdx = html.indexOf('<header class="site-header">');

@@ -114,8 +114,10 @@ export function setAiKeyBarOpen(isOpen) {
  * Opens the Ask Saans drawer, syncs ARIA expanded/hidden states, and focuses the question input.
  */
 export function openAiDrawer() {
-  $('aiPanel').classList.add('open');
-  $('aiPanel').setAttribute('aria-hidden', 'false');
+  const panel = $('aiPanel');
+  panel.inert = false;
+  panel.classList.add('open');
+  panel.setAttribute('aria-hidden', 'false');
   $('aiMain').setAttribute('aria-expanded', 'true');
   $('questionInput').focus();
 }
@@ -125,8 +127,10 @@ export function openAiDrawer() {
  * @param {{ returnFocus?: boolean }} [opts={}] - Close options.
  */
 export function closeAiDrawer({ returnFocus = false } = {}) {
-  $('aiPanel').classList.remove('open');
-  $('aiPanel').setAttribute('aria-hidden', 'true');
+  const panel = $('aiPanel');
+  panel.classList.remove('open');
+  panel.setAttribute('aria-hidden', 'true');
+  panel.inert = true;
   $('aiMain').setAttribute('aria-expanded', 'false');
   if (returnFocus) $('aiMain').focus();
 }
@@ -199,7 +203,7 @@ export function buildLocalOfflineReply(question) {
  * Renders the Ask Saans message transcript inside #aiMsgs.
  */
 export function renderChat() {
-  if (!state.messages.length) {
+  if (!state.messages.length && state.session) {
     const { profile, reading } = state.session;
     state.messages.push({
       role: 'bot',

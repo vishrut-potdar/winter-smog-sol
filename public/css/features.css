@@ -646,6 +646,7 @@ textarea {
   border: 1px solid rgba(255, 255, 255, 0.9);
   box-shadow: 0 30px 80px -20px rgba(45, 52, 66, 0.38);
   opacity: 0;
+  visibility: hidden;
   transform: translateY(14px) scale(0.96);
   pointer-events: none;
   transition: 0.25s cubic-bezier(0.2, 0.9, 0.25, 1);
@@ -653,6 +654,7 @@ textarea {
 
 .ai.open {
   opacity: 1;
+  visibility: visible;
   transform: none;
   pointer-events: auto;
 }

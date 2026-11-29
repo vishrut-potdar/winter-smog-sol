@@ -243,6 +243,9 @@
   .brand .bl {
     display: none;
   }
+  .search-pill input {
+    font-size: 12px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

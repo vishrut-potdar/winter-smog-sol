@@ -145,7 +145,8 @@ export function renderHero() {
   const bandCol = BAND_COLORS[reading.band.key] || '#8f2f52';
 
   $('tCity').textContent = profile.city;
-  $('tSub').textContent = `${reading.cityInfo.region} · India`;
+  const region = reading.cityInfo.region || '';
+  $('tSub').textContent = /india/i.test(region) || profile.customCity ? region : `${region} · India`;
   $('tDate').textContent = reading.manual
     ? reading.stale
       ? 'MANUAL CPCB ENTRY (STALE) · ASIA/KOLKATA'

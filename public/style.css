@@ -2,8 +2,8 @@
   --paper: #edece7;
   --ink: #1b1e24;
   --text: #1b1e24;
-  --text-2: rgba(27, 30, 36, 0.65);
-  --text-3: rgba(27, 30, 36, 0.45);
+  --text-2: rgba(27, 30, 36, 0.76);
+  --text-3: rgba(27, 30, 36, 0.62);
   --line: rgba(27, 30, 36, 0.11);
   --line-soft: rgba(27, 30, 36, 0.07);
   --amber: #eab24a;
@@ -64,7 +64,7 @@ a:hover {
 }
 
 :focus-visible {
-  outline: 2px solid rgba(160, 111, 16, 0.7);
+  outline: 2px solid #8a5c08;
   outline-offset: 2px;
 }
 
@@ -509,6 +509,12 @@ a:hover {
   width: 152px;
   transition: width 0.22s, border-color 0.2s;
   color: var(--text-3);
+}
+
+.search-pill:has(:focus-visible),
+.ai-msg-box:has(:focus-visible) {
+  outline: 2px solid #8a5c08;
+  outline-offset: 2px;
 }
 
 .search-pill:focus-within {
@@ -2014,7 +2020,7 @@ textarea {
 .ai-msg-box input {
   border: 0;
   background: transparent;
-  padding: 4px 0;
+  padding: 4px 8px 4px 0;
   outline: 0;
 }
 
@@ -2335,6 +2341,7 @@ dialog::backdrop {
     min-width: 0;
     gap: 6px;
     font-size: 12.5px;
+    white-space: nowrap;
   }
   .ai-mode-pill {
     max-width: 108px;

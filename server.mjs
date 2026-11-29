@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import {
   AQI_BANDS,
   CITIES,
+  CITY_ALIASES,
   COMMUNITY_TEMPLATES,
   DEFAULT_PROFILE,
   MODES,
@@ -70,13 +71,36 @@ function normalizeProfile(raw = {}) {
   return merged;
 }
 
+function validateCustomCity(c) {
+  if (c === null || c === undefined) return null;
+  if (typeof c !== 'object') throw new Error('Invalid custom city.');
+  const name = typeof c.name === 'string' ? c.name.trim() : '';
+  if (!name || name.length > 64 || ['__proto__', 'constructor', 'prototype'].includes(name)) {
+    throw new Error('Invalid custom city name.');
+  }
+  const lat = Number(c.lat);
+  const lon = Number(c.lon);
+  if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lon) || lon < -180 || lon > 180) {
+    throw new Error('Invalid city coordinates.');
+  }
+  const region = typeof c.region === 'string' ? c.region.trim().slice(0, 64) : 'Global';
+  const demoAqi = c.demoAqi !== undefined ? Number(c.demoAqi) : 165;
+  if (!Number.isFinite(demoAqi) || demoAqi < 0 || demoAqi > 500) {
+    throw new Error('Invalid custom city AQI.');
+  }
+  return { name, lat, lon, region: region || 'Global', demoAqi: Math.round(demoAqi) };
+}
+
 function validateProfile(input) {
   if (!input || typeof input !== 'object') {
     throw new Error('Invalid profile settings.');
   }
   const p = normalizeProfile(input);
+  const customCity = validateCustomCity(input.customCity);
+  const isBuiltIn = Object.hasOwn(CITIES, p.city);
+  const isCustomMatch = customCity && p.city === customCity.name;
 
-  if (!Object.hasOwn(CITIES, p.city)) {
+  if (!isBuiltIn && !isCustomMatch) {
     throw new Error('Unsupported city selected.');
   }
   if (!Object.hasOwn(MODES, p.commute)) {
@@ -121,6 +145,7 @@ function validateProfile(input) {
 
   return {
     city: p.city,
+    customCity: isBuiltIn ? null : customCity,
     aqi: p.aqi,
     time: p.time,
     commute: p.commute,
@@ -172,13 +197,15 @@ async function readInput(req) {
 
 async function fetchForecast(city, live, reading, profile, force = false) {
   let rawForecast;
-  if (live) {
-    const cached = !force ? LIVE_FORECAST_CACHE.get(city) : null;
+  const coords = CITIES[city] || (profile.customCity?.name === city ? profile.customCity : null);
+  const cacheKey = coords ? `${city}:${coords.lat.toFixed(2)},${coords.lon.toFixed(2)}` : city;
+  if (live && coords) {
+    const cached = !force ? LIVE_FORECAST_CACHE.get(cacheKey) : null;
     if (cached && cached.expires > Date.now()) {
       rawForecast = cached.data;
     } else {
       try {
-        const { lat, lon } = CITIES[city];
+        const { lat, lon } = coords;
         const params = new URLSearchParams({
           latitude: String(lat),
           longitude: String(lon),
@@ -208,19 +235,69 @@ async function fetchForecast(city, live, reading, profile, force = false) {
           fallback: false,
           rows
         };
-        LIVE_FORECAST_CACHE.set(city, {
+        LIVE_FORECAST_CACHE.set(cacheKey, {
           expires: Date.now() + LIVE_FORECAST_TTL_MS,
           data: rawForecast
         });
       } catch {
-        rawForecast = { ...buildDemoForecast(city), fallback: true };
+        rawForecast = { ...buildDemoForecast(city, profile.customCity), fallback: true };
       }
     }
   } else {
-    rawForecast = buildDemoForecast(city);
+    rawForecast = buildDemoForecast(city, profile.customCity);
   }
 
   return analyzeForecast(rawForecast, reading, profile);
+}
+
+async function searchCities(query) {
+  const q = String(query || '').trim().toLowerCase();
+  const results = [];
+  const seen = new Set();
+
+  const aliasTarget = CITY_ALIASES[q];
+  if (aliasTarget && Object.hasOwn(CITIES, aliasTarget)) {
+    const info = CITIES[aliasTarget];
+    results.push({ name: aliasTarget, region: info.region, lat: info.lat, lon: info.lon, demoAqi: info.demoAqi, builtIn: true });
+    seen.add(aliasTarget.toLowerCase());
+  }
+
+  for (const [name, info] of Object.entries(CITIES)) {
+    if (seen.has(name.toLowerCase())) continue;
+    if (!q || name.toLowerCase().includes(q) || info.region.toLowerCase().includes(q)) {
+      results.push({ name, region: info.region, lat: info.lat, lon: info.lon, demoAqi: info.demoAqi, builtIn: true });
+      seen.add(name.toLowerCase());
+    }
+  }
+
+  if (q.length >= 2) {
+    try {
+      const params = new URLSearchParams({ name: query.trim(), count: '6', language: 'en', format: 'json' });
+      const res = await fetch('https://geocoding-api.open-meteo.com/v1/search?' + params, {
+        signal: AbortSignal.timeout(3500)
+      });
+      if (res.ok) {
+        const data = await res.json();
+        for (const item of data.results || []) {
+          if (!item.name || seen.has(item.name.toLowerCase())) continue;
+          const region = [item.admin1, item.country].filter(Boolean).join(', ') || 'Global';
+          results.push({
+            name: item.name,
+            region,
+            lat: item.latitude,
+            lon: item.longitude,
+            demoAqi: item.country_code === 'IN' ? 175 : 95,
+            builtIn: false
+          });
+          seen.add(item.name.toLowerCase());
+        }
+      }
+    } catch {
+      // Offline or timeout — return local built-in city matches cleanly
+    }
+  }
+
+  return results.slice(0, 12);
 }
 
 async function answerQuestion({ question, allowAI }, profile, reading, forecastData, options) {
@@ -356,7 +433,7 @@ export function createHandler({
     const checklist = JSON.parse(row.checklist || '{}');
     const pledges = JSON.parse(row.pledges || '[]');
     const reading = resolveReading(profile);
-    const forecast = analyzeForecast(buildDemoForecast(profile.city), reading, profile);
+    const forecast = analyzeForecast(buildDemoForecast(profile.city, profile.customCity), reading, profile);
     const plan = buildDailyPlan(profile, reading, forecast);
     const indoor = buildIndoorPlan(profile, reading);
     const commuteMatrix = buildCommuteMatrix(profile, reading.value);
@@ -393,7 +470,7 @@ export function createHandler({
     res.setHeader('Permissions-Policy', 'geolocation=(), camera=(), microphone=(self)');
     res.setHeader(
       'Content-Security-Policy',
-      "default-src 'self'; script-src 'self' https://unpkg.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://unpkg.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://*.basemaps.cartocdn.com https://server.arcgisonline.com https://*.tile.openstreetmap.org https://unpkg.com; connect-src 'self' https://air-quality-api.open-meteo.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
+      "default-src 'self'; script-src 'self' https://unpkg.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://unpkg.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://tile.openstreetmap.org https://*.tile.openstreetmap.org https://server.arcgisonline.com https://*.basemaps.cartocdn.com https://unpkg.com; connect-src 'self' https://air-quality-api.open-meteo.com https://geocoding-api.open-meteo.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
     );
 
     const url = new URL(req.url || '/', 'http://localhost');
@@ -432,6 +509,7 @@ export function createHandler({
     if (method === 'GET' && path === '/api/meta') {
       return json(200, {
         cities: CITIES,
+        aliases: CITY_ALIASES,
         modes: MODES,
         aqiBands: AQI_BANDS,
         vulnerableGroups: VULNERABLE_GROUPS,
@@ -442,6 +520,12 @@ export function createHandler({
       });
     }
 
+    if (method === 'GET' && path === '/api/geocode') {
+      const q = url.searchParams.get('q') || '';
+      const results = await searchCities(q);
+      return json(200, { results });
+    }
+
     let sessionId = req.headers.cookie?.match(
       /(?:^|;\s*)saans_session=([0-9a-f-]{36})(?:;|$)/
     )?.[1];
@@ -449,19 +533,21 @@ export function createHandler({
     const secureFlag = req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
     const cookiesToSet = [];
 
-    if (!row) {
-      sessionId = randomUUID();
-      let initialProfile = DEFAULT_PROFILE;
-      if (process.env.VERCEL === '1') {
-        const encoded = req.headers.cookie?.match(/(?:^|;\s*)saans_profile=([^;]+)/)?.[1];
-        if (encoded) {
-          try {
-            initialProfile = validateProfile(JSON.parse(decodeURIComponent(encoded)));
-          } catch {
-            initialProfile = DEFAULT_PROFILE;
-          }
+    let cookieProfile = null;
+    if (process.env.VERCEL === '1') {
+      const encoded = req.headers.cookie?.match(/(?:^|;\s*)saans_profile=([^;]+)/)?.[1];
+      if (encoded) {
+        try {
+          cookieProfile = validateProfile(JSON.parse(decodeURIComponent(encoded)));
+        } catch {
+          cookieProfile = null;
         }
       }
+    }
+
+    if (!row) {
+      sessionId = randomUUID();
+      const initialProfile = cookieProfile || DEFAULT_PROFILE;
       const defaultSettings = JSON.stringify(initialProfile);
       store.insertProfile(sessionId, defaultSettings, '{}', '[]');
       row = { settings: defaultSettings, checklist: '{}', pledges: '[]' };
@@ -469,6 +555,12 @@ export function createHandler({
         `${COOKIE_NAME}=${sessionId}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000${secureFlag}`
       );
       res.setHeader('Set-Cookie', cookiesToSet);
+    } else if (cookieProfile && method !== 'PUT') {
+      const serializedCookieProfile = JSON.stringify(cookieProfile);
+      if (row.settings !== serializedCookieProfile) {
+        store.updateSettings(serializedCookieProfile, sessionId);
+        row = { ...row, settings: serializedCookieProfile };
+      }
     }
 
     const currentProfile = normalizeProfile(JSON.parse(row.settings));
@@ -495,7 +587,9 @@ export function createHandler({
 
       if (method === 'GET' && path === '/api/forecast') {
         const city = url.searchParams.get('city') || currentProfile.city;
-        if (!Object.hasOwn(CITIES, city)) {
+        const isCurrentCustom =
+          currentProfile.customCity && currentProfile.customCity.name === city;
+        if (!Object.hasOwn(CITIES, city) && !isCurrentCustom) {
           return json(400, { error: 'Unsupported city.' });
         }
         const liveParam = url.searchParams.get('live');
@@ -504,7 +598,7 @@ export function createHandler({
         const cityReading =
           city === currentProfile.city
             ? currentReading
-            : resolveReading({ ...currentProfile, city, aqi: null, time: '' });
+            : resolveReading({ ...currentProfile, city, customCity: null, aqi: null, time: '' });
         const forecastData = await fetchForecast(city, useLive, cityReading, currentProfile, force);
         return json(200, forecastData);
       }
@@ -609,7 +703,7 @@ export function createHandler({
       if (method === 'POST' && path === '/api/ask') {
         const body = await readInput(req);
         const forecastData = analyzeForecast(
-          buildDemoForecast(currentProfile.city),
+          buildDemoForecast(currentProfile.city, currentProfile.customCity),
           currentReading,
           currentProfile
         );

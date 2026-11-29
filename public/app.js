@@ -17,12 +17,14 @@ const state = {
   hotspotSev: 2,
   hotspots: JSON.parse(localStorage.getItem('saans_hotspots') || '[]'),
   snapshots: JSON.parse(localStorage.getItem('saans_snapshots') || '[]'),
-  basemap: 'voyager'
+  basemap: 'street'
 };
 
 let forecastAbort;
 let impactAbort;
 let askAbort;
+let geocodeAbort;
+let geocodeTimer;
 let leafletMap = null;
 let leafletTileLayer = null;
 let leafletMarkers = [];
@@ -48,8 +50,8 @@ const HOTSPOT_TYPES = [
 ];
 
 const BASEMAPS = {
-  voyager: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
-  dark: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
+  street: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+  terrain: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
   satellite: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
 };
 
@@ -370,41 +372,84 @@ function renderNotifications() {
 let searchMatches = [];
 let searchHl = 0;
 
-function renderCitySearch(query = '') {
-  const q = query.trim().toLowerCase();
-  searchMatches = Object.entries(state.meta.cities).filter(
-    ([name, info]) => !q || name.toLowerCase().includes(q) || info.region.toLowerCase().includes(q)
-  );
-  searchHl = 0;
+function getLocalCityMatches(q) {
+  const results = [];
+  const seen = new Set();
+  const aliasTarget = state.meta.aliases?.[q];
+  if (aliasTarget && state.meta.cities[aliasTarget]) {
+    const info = state.meta.cities[aliasTarget];
+    results.push({ name: aliasTarget, region: info.region, lat: info.lat, lon: info.lon, demoAqi: info.demoAqi, builtIn: true });
+    seen.add(aliasTarget.toLowerCase());
+  }
+  for (const [name, info] of Object.entries(state.meta.cities)) {
+    if (seen.has(name.toLowerCase())) continue;
+    if (!q || name.toLowerCase().includes(q) || info.region.toLowerCase().includes(q)) {
+      results.push({ name, region: info.region, lat: info.lat, lon: info.lon, demoAqi: info.demoAqi, builtIn: true });
+      seen.add(name.toLowerCase());
+    }
+  }
+  return results;
+}
 
+function drawSearchDropdown(list) {
+  searchMatches = list;
+  searchHl = 0;
   if (!searchMatches.length) {
     $('searchList').replaceChildren(el('div', 'n-empty', 'No matching city.'));
     return;
   }
-
-  const items = searchMatches.map(([name, info], idx) => {
+  const items = searchMatches.map((item, idx) => {
     const btn = el('button', 's-item' + (idx === searchHl ? ' hl' : ''));
     btn.type = 'button';
-    const pick = async e => {
+    btn.addEventListener('mousedown', e => e.preventDefault());
+    btn.addEventListener('click', async e => {
       e.preventDefault();
       $('searchList').classList.remove('show');
       $('searchInput').value = '';
       $('searchInput').blur();
-      await switchCity(name);
-    };
-    btn.addEventListener('mousedown', pick);
-    btn.addEventListener('click', pick);
+      await switchCity(item.name, item.builtIn ? null : item);
+    });
     const left = el('div');
-    left.append(el('div', 'a-t', name), el('div', 'a-time', info.region));
-    btn.append(left, el('span', 'a-time', `AQI ${info.demoAqi}`));
+    left.append(el('div', 'a-t', item.name), el('div', 'a-time', item.region));
+    btn.append(left, el('span', 'a-time', item.builtIn ? `AQI ${item.demoAqi}` : 'Search'));
     return btn;
   });
   $('searchList').replaceChildren(...items);
 }
 
-async function switchCity(city) {
+function renderCitySearch(query = '') {
+  const q = query.trim().toLowerCase();
+  const local = getLocalCityMatches(q);
+  drawSearchDropdown(local);
+
+  clearTimeout(geocodeTimer);
+  geocodeAbort?.abort();
+  if (q.length < 2) return;
+
+  geocodeTimer = setTimeout(async () => {
+    geocodeAbort = new AbortController();
+    try {
+      const data = await api('geocode?q=' + encodeURIComponent(query.trim()), 'GET', undefined, geocodeAbort.signal);
+      if (!geocodeAbort.signal.aborted && Array.isArray(data.results) && data.results.length) {
+        drawSearchDropdown(data.results);
+      }
+    } catch {
+      // Keep local matches if offline or aborted
+    }
+  }, 240);
+}
+
+async function switchCity(city, customCity = null) {
   try {
-    const nextProfile = { ...state.session.profile, city, aqi: null, time: '' };
+    const nextProfile = {
+      ...state.session.profile,
+      city,
+      customCity: customCity
+        ? { name: customCity.name, lat: customCity.lat, lon: customCity.lon, region: customCity.region, demoAqi: customCity.demoAqi }
+        : null,
+      aqi: null,
+      time: ''
+    };
     state.session = await api('profile', 'PUT', nextProfile);
     state.dismissedNotifs = false;
     state.scrubIdx = null;
@@ -977,7 +1022,14 @@ function renderRadarAlerts() {
 
 function renderRadarMap() {
   const { profile, reading } = state.session;
-  const activeInfo = state.meta.cities[profile.city];
+  const activeInfo = state.meta.cities[profile.city] || profile.customCity || state.meta.cities.Delhi;
+  const allCities = {
+    ...state.meta.cities,
+    ...(profile.customCity && !state.meta.cities[profile.customCity.name]
+      ? { [profile.customCity.name]: profile.customCity }
+      : {})
+  };
+  $('radarStatusTxt').textContent = `${Object.keys(state.meta.cities).length} CPCB SCENARIO STATIONS`;
 
   if (!window.L) {
     // Offline fallback SVG map of India cities
@@ -989,13 +1041,13 @@ function renderRadarMap() {
       h - (((lat - 8) / 26) * (h - 60) + 30)
     ];
 
-    for (const [name, info] of Object.entries(state.meta.cities)) {
+    for (const [name, info] of Object.entries(allCities)) {
       const [x, y] = proj(info.lat, info.lon);
       const isCur = name === profile.city;
       const aqi = isCur ? reading.value : info.demoAqi;
       const col = aqi > 400 ? '#8f2f52' : aqi > 300 ? '#c74a35' : aqi > 200 ? '#c97b22' : aqi > 100 ? '#b8940d' : '#4e9a3b';
       const g = svgEl('g', { style: 'cursor:pointer' });
-      g.addEventListener('click', () => switchCity(name));
+      g.addEventListener('click', () => switchCity(name, state.meta.cities[name] ? null : info));
       g.append(
         svgEl('circle', { cx: x, cy: y, r: isCur ? 11 : 7, fill: col, stroke: '#fff', 'stroke-width': isCur ? 3 : 1.5 }),
         svgEl('text', { x: x + 11, y: y + 4, fill: '#1b1e24', 'font-size': isCur ? 12 : 10.5, 'font-weight': isCur ? '700' : '500' }, `${name} (${aqi})`)
@@ -1008,8 +1060,8 @@ function renderRadarMap() {
 
   if (!leafletMap) {
     leafletMap = window.L.map('radarMap', { zoomControl: false }).setView([activeInfo.lat, activeInfo.lon], 5);
-    leafletTileLayer = window.L.tileLayer(BASEMAPS[state.basemap], {
-      attribution: '&copy; OpenStreetMap &amp; CARTO'
+    leafletTileLayer = window.L.tileLayer(BASEMAPS[state.basemap] || BASEMAPS.street, {
+      attribution: '&copy; OpenStreetMap contributors'
     }).addTo(leafletMap);
   } else {
     leafletMap.invalidateSize();
@@ -1019,7 +1071,7 @@ function renderRadarMap() {
   for (const m of leafletMarkers) m.remove();
   leafletMarkers = [];
 
-  for (const [name, info] of Object.entries(state.meta.cities)) {
+  for (const [name, info] of Object.entries(allCities)) {
     const isCur = name === profile.city;
     const aqi = isCur ? reading.value : info.demoAqi;
     const col = aqi > 400 ? '#8f2f52' : aqi > 300 ? '#c74a35' : aqi > 200 ? '#c97b22' : aqi > 100 ? '#b8940d' : '#4e9a3b';
@@ -1033,7 +1085,7 @@ function renderRadarMap() {
     }).addTo(leafletMap);
 
     marker.bindTooltip(`${name}: AQI ${aqi}`, { direction: 'top' });
-    marker.on('click', () => switchCity(name));
+    marker.on('click', () => switchCity(name, state.meta.cities[name] ? null : info));
     leafletMarkers.push(marker);
   }
 }
@@ -1679,6 +1731,11 @@ function syncCommuteDefaults() {
 
 function openProfileModal(focusManual = false) {
   const p = state.session.profile;
+  const cityNames = Object.keys(state.meta.cities);
+  if (p.customCity && !state.meta.cities[p.city]) {
+    cityNames.unshift(p.city);
+  }
+  $('profileCity').replaceChildren(...cityNames.map(c => new Option(c, c)));
   $('profileCity').value = p.city;
   $('profileCommute').value = p.commute;
   $('profileFuel').value = p.fuel;
@@ -1770,11 +1827,11 @@ function bindEvents() {
       $('searchInput').blur();
     } else if (e.key === 'Enter' && searchMatches.length) {
       e.preventDefault();
-      const chosen = searchMatches[searchHl]?.[0] || searchMatches[0][0];
+      const chosen = searchMatches[searchHl] || searchMatches[0];
       $('searchList').classList.remove('show');
       $('searchInput').value = '';
       $('searchInput').blur();
-      await switchCity(chosen);
+      await switchCity(chosen.name, chosen.builtIn ? null : chosen);
     }
   });
 
@@ -1826,7 +1883,8 @@ function bindEvents() {
     });
   }
   $('rBtnCenter').addEventListener('click', () => {
-    const info = state.meta.cities[state.session.profile.city];
+    const p = state.session.profile;
+    const info = state.meta.cities[p.city] || p.customCity;
     if (leafletMap && info) leafletMap.setView([info.lat, info.lon], 6);
   });
   $('rBtnZoomIn').addEventListener('click', () => leafletMap?.zoomIn());
@@ -1855,8 +1913,11 @@ function bindEvents() {
     const timeVal = $('readingTime').value;
     const vulnerableGroups = [...$('vulnerableCheckboxes').querySelectorAll('input:checked')].map(cb => cb.value);
 
+    const selectedCity = $('profileCity').value;
+    const prevCustom = state.session.profile.customCity;
     const payload = {
-      city: $('profileCity').value,
+      city: selectedCity,
+      customCity: selectedCity === state.session.profile.city && prevCustom ? prevCustom : null,
       aqi: Number.isFinite(aqiNum) ? aqiNum : null,
       time: timeVal ? new Date(timeVal).toISOString() : '',
       commute: $('profileCommute').value,

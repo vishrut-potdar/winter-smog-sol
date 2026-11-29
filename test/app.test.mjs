@@ -427,6 +427,24 @@ test('memory fallback store and Vercel serverless api/index.mjs handler work end
     const rwFcJson = await rwFc.json();
     assert.equal(rwFcJson.city, 'Jaipur');
     assert.equal(rwFcJson.rows.length, 8);
+
+    // Alias resolution via /api/geocode?q=bangalore
+    const geoRes = await fetch(fnOrigin + '/api/geocode?q=bangalore');
+    assert.equal(geoRes.status, 200);
+    const geoJson = await geoRes.json();
+    assert.equal(geoJson.results[0].name, 'Bengaluru');
+
+    // Custom geocoded city persistence via PUT /api/profile
+    const customCity = { name: 'Udaipur', lat: 24.58, lon: 73.68, region: 'Rajasthan, India', demoAqi: 158 };
+    const customPut = await fetch(memOrigin + '/api/profile', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ city: 'Udaipur', customCity, aqi: null, time: '' })
+    });
+    assert.equal(customPut.status, 200);
+    const customData = await customPut.json();
+    assert.equal(customData.profile.city, 'Udaipur');
+    assert.equal(customData.reading.value, 158);
   } finally {
     await new Promise((resolve, reject) => memApp.close(err => (err ? reject(err) : resolve())));
     await new Promise((resolve, reject) => fnServer.close(err => (err ? reject(err) : resolve())));

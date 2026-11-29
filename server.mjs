@@ -300,6 +300,81 @@ async function searchCities(query) {
   return results.slice(0, 12);
 }
 
+function parseAiJson(rawText) {
+  if (!rawText) return null;
+  const cleaned = rawText.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+  const parsed = JSON.parse(cleaned);
+  if (
+    typeof parsed?.summary === 'string' &&
+    parsed.summary.trim() &&
+    Array.isArray(parsed.steps) &&
+    parsed.steps.length > 0
+  ) {
+    return parsed;
+  }
+  return null;
+}
+
+async function callGemini(question, contextPayload, { key, model }) {
+  const candidates = [...new Set([model || 'gemini-2.5-flash', 'gemini-2.0-flash'])];
+  let authOrQuotaFailed = false;
+
+  for (const candidate of candidates) {
+    try {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(candidate)}:generateContent`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': key
+          },
+          signal: AbortSignal.timeout(9000),
+          body: JSON.stringify({
+            system_instruction: {
+              parts: [
+                {
+                  text: 'You are Saans, a scientific winter smog assistant for Indian cities. Using ONLY the provided household air context and reviewedGuidance, return valid JSON with keys: title (string, concise heading), summary (string, max 2 sentences), exposureNote (string, 1 sentence), emissionsNote (string, 1 sentence), steps (array of 2-3 concise action strings). Never invent medical dosages or diagnoses. Never output markdown fences.'
+                }
+              ]
+            },
+            contents: [
+              {
+                role: 'user',
+                parts: [{ text: JSON.stringify({ question: question.trim(), context: contextPayload }) }]
+              }
+            ],
+            generationConfig: {
+              responseMimeType: 'application/json',
+              temperature: 0.4,
+              maxOutputTokens: 350
+            }
+          })
+        }
+      );
+
+      if (res.status === 400 || res.status === 401 || res.status === 403 || res.status === 429) {
+        authOrQuotaFailed = true;
+        if (res.status === 401 || res.status === 403) break;
+        continue;
+      }
+
+      if (!res.ok) continue;
+      const data = await res.json();
+      const rawText = data.candidates?.[0]?.content?.parts
+        ?.map(p => p.text || '')
+        .join('')
+        .trim();
+      const parsed = parseAiJson(rawText);
+      if (parsed) return { ok: true, parsed };
+    } catch {
+      // Try next candidate or fall back cleanly
+    }
+  }
+
+  return { ok: false, authOrQuotaFailed };
+}
+
 async function answerQuestion({ question, allowAI }, profile, reading, forecastData, options) {
   if (typeof question !== 'string' || !question.trim() || question.length > 400) {
     throw new Error('Enter a question up to 400 characters.');
@@ -310,32 +385,66 @@ async function answerQuestion({ question, allowAI }, profile, reading, forecastD
 
   const baseAnswer = answerQuestionOffline(question, profile, reading, forecastData);
 
-  if (options.apiKey && allowAI === true) {
-    try {
-      const contextPayload = {
-        city: profile.city,
-        aqi: reading.value,
-        band: reading.band.label,
-        staleReading: reading.stale,
-        bestWindow: forecastData.bestSlot?.label || '14:00',
-        peakWindow: forecastData.peakSlot?.label || '08:00',
-        household: {
-          sensitive: profile.sensitive,
-          vulnerableGroups: profile.vulnerableGroups,
-          commute: MODES[profile.commute]?.label,
-          fuel: profile.fuel,
-          purifier: profile.purifier,
-          exhaust: profile.exhaust
-        },
-        reviewedGuidance: {
-          title: baseAnswer.title,
-          summary: baseAnswer.summary,
-          exposureNote: baseAnswer.exposureNote,
-          emissionsNote: baseAnswer.emissionsNote,
-          steps: baseAnswer.steps
-        }
-      };
+  const effectiveGeminiKey = options.userGeminiKey || options.geminiApiKey;
+  const shouldUseGemini = Boolean(effectiveGeminiKey) && allowAI !== false;
+  const shouldUseOpenAI = Boolean(options.apiKey) && allowAI === true;
 
+  if (!shouldUseGemini && !shouldUseOpenAI) {
+    return baseAnswer;
+  }
+
+  const contextPayload = {
+    city: profile.city,
+    aqi: reading.value,
+    band: reading.band.label,
+    staleReading: reading.stale,
+    bestWindow: forecastData.bestSlot?.label || '14:00',
+    peakWindow: forecastData.peakSlot?.label || '08:00',
+    household: {
+      sensitive: profile.sensitive,
+      vulnerableGroups: profile.vulnerableGroups,
+      commute: MODES[profile.commute]?.label,
+      fuel: profile.fuel,
+      purifier: profile.purifier,
+      exhaust: profile.exhaust
+    },
+    reviewedGuidance: {
+      title: baseAnswer.title,
+      summary: baseAnswer.summary,
+      exposureNote: baseAnswer.exposureNote,
+      emissionsNote: baseAnswer.emissionsNote,
+      steps: baseAnswer.steps
+    }
+  };
+
+  let geminiResult = null;
+  if (shouldUseGemini) {
+    geminiResult = await callGemini(question, contextPayload, {
+      key: effectiveGeminiKey,
+      model: options.geminiModel
+    });
+    if (geminiResult.ok) {
+      const { parsed } = geminiResult;
+      return {
+        ...baseAnswer,
+        mode: 'Gemini synthesized guidance',
+        title: typeof parsed.title === 'string' && parsed.title.trim() ? parsed.title.trim() : baseAnswer.title,
+        summary: parsed.summary.trim(),
+        exposureNote:
+          typeof parsed.exposureNote === 'string' && parsed.exposureNote.trim()
+            ? parsed.exposureNote.trim()
+            : baseAnswer.exposureNote,
+        emissionsNote:
+          typeof parsed.emissionsNote === 'string' && parsed.emissionsNote.trim()
+            ? parsed.emissionsNote.trim()
+            : baseAnswer.emissionsNote,
+        steps: parsed.steps.slice(0, 3).map(s => String(s).trim()).filter(Boolean)
+      };
+    }
+  }
+
+  if (shouldUseOpenAI) {
+    try {
       const res = await fetch('https://api.openai.com/v1/responses', {
         method: 'POST',
         headers: {
@@ -359,35 +468,36 @@ async function answerQuestion({ question, allowAI }, profile, reading, forecastD
           ?.flatMap(item => item.content || [])
           .find(item => item.type === 'output_text')
           ?.text?.trim();
-        if (rawText) {
-          const cleaned = rawText.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
-          const parsed = JSON.parse(cleaned);
-          if (
-            typeof parsed.summary === 'string' &&
-            parsed.summary.trim() &&
-            Array.isArray(parsed.steps) &&
-            parsed.steps.length > 0
-          ) {
-            return {
-              ...baseAnswer,
-              mode: 'AI synthesized guidance',
-              summary: parsed.summary.trim(),
-              exposureNote:
-                typeof parsed.exposureNote === 'string' && parsed.exposureNote.trim()
-                  ? parsed.exposureNote.trim()
-                  : baseAnswer.exposureNote,
-              emissionsNote:
-                typeof parsed.emissionsNote === 'string' && parsed.emissionsNote.trim()
-                  ? parsed.emissionsNote.trim()
-                  : baseAnswer.emissionsNote,
-              steps: parsed.steps.slice(0, 3).map(s => String(s).trim()).filter(Boolean)
-            };
-          }
+        const parsed = parseAiJson(rawText);
+        if (parsed) {
+          return {
+            ...baseAnswer,
+            mode: 'AI synthesized guidance',
+            summary: parsed.summary.trim(),
+            exposureNote:
+              typeof parsed.exposureNote === 'string' && parsed.exposureNote.trim()
+                ? parsed.exposureNote.trim()
+                : baseAnswer.exposureNote,
+            emissionsNote:
+              typeof parsed.emissionsNote === 'string' && parsed.emissionsNote.trim()
+                ? parsed.emissionsNote.trim()
+                : baseAnswer.emissionsNote,
+            steps: parsed.steps.slice(0, 3).map(s => String(s).trim()).filter(Boolean)
+          };
         }
       }
     } catch {
       // Fall back silently to curated offline guidance
     }
+  }
+
+  if (options.userGeminiKey && geminiResult && !geminiResult.ok) {
+    return {
+      ...baseAnswer,
+      aiNotice: geminiResult.authOrQuotaFailed
+        ? 'Gemini API key was rejected or hit quota — showing reviewed offline guidance.'
+        : 'Gemini request timed out — showing reviewed offline guidance.'
+    };
   }
 
   return baseAnswer;
@@ -413,6 +523,8 @@ export function createHandler({
   database = ':memory:',
   forceMemory = false,
   live = false,
+  geminiApiKey = '',
+  geminiModel = 'gemini-2.5-flash',
   apiKey = '',
   model = 'gpt-4.1-mini'
 } = {}) {
@@ -450,7 +562,9 @@ export function createHandler({
       pledges,
       trips,
       tripStats,
-      aiAvailable: Boolean(apiKey),
+      aiAvailable: Boolean(geminiApiKey || apiKey),
+      aiProvider: geminiApiKey ? 'gemini' : apiKey ? 'openai' : 'none',
+      geminiModel,
       liveForecastDefault: Boolean(live)
     };
   }
@@ -702,12 +816,21 @@ export function createHandler({
 
       if (method === 'POST' && path === '/api/ask') {
         const body = await readInput(req);
+        const rawUserKey =
+          typeof req.headers['x-gemini-api-key'] === 'string'
+            ? req.headers['x-gemini-api-key'].trim()
+            : '';
+        const userGeminiKey =
+          rawUserKey.length > 0 && rawUserKey.length <= 200 ? rawUserKey : '';
         const forecastData = analyzeForecast(
           buildDemoForecast(currentProfile.city, currentProfile.customCity),
           currentReading,
           currentProfile
         );
         const reply = await answerQuestion(body, currentProfile, currentReading, forecastData, {
+          geminiApiKey,
+          geminiModel,
+          userGeminiKey,
           apiKey,
           model
         });
@@ -740,6 +863,8 @@ export default function handler(req, res) {
     cachedServerlessHandler = createHandler({
       database: process.env.VERCEL ? '/tmp/saans.sqlite' : ':memory:',
       live: process.env.LIVE_FORECAST === '1',
+      geminiApiKey: process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '',
+      geminiModel: process.env.GEMINI_MODEL || 'gemini-2.5-flash',
       apiKey: process.env.OPENAI_API_KEY || '',
       model: process.env.OPENAI_MODEL || 'gpt-4.1-mini'
     });
@@ -752,6 +877,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
   const app = createApp({
     database: fileURLToPath(new URL('./data/saans.sqlite', import.meta.url)),
     live: process.env.LIVE_FORECAST === '1',
+    geminiApiKey: process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '',
+    geminiModel: process.env.GEMINI_MODEL || 'gemini-2.5-flash',
     apiKey: process.env.OPENAI_API_KEY || '',
     model: process.env.OPENAI_MODEL || 'gpt-4.1-mini'
   });

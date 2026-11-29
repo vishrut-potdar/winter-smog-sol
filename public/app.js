@@ -55,13 +55,14 @@ const BASEMAPS = {
   satellite: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
 };
 
-async function api(path, method = 'GET', body, signal) {
+async function api(path, method = 'GET', body, signal, extraHeaders = {}) {
+  const headers = { ...extraHeaders };
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
   const res = await fetch('/api/' + path, {
     method,
     signal,
-    ...(body === undefined
-      ? {}
-      : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    ...(Object.keys(headers).length ? { headers } : {}),
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {})
   });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || 'Request failed.');
@@ -1588,6 +1589,49 @@ function renderChat() {
   $('aiMsgs').scrollTop = $('aiMsgs').scrollHeight;
 }
 
+function getGeminiKey() {
+  try {
+    return (sessionStorage.getItem('saans_gemini_key') || '').trim();
+  } catch {
+    return '';
+  }
+}
+
+function syncAiControls(autoCheck = false) {
+  const userKey = getGeminiKey();
+  const hasUserKey = Boolean(userKey);
+  const provider = state.session?.aiProvider || 'none';
+  const hasServerAi = Boolean(state.session?.aiAvailable);
+  const geminiActive = hasUserKey || provider === 'gemini';
+
+  $('aiChoice').hidden = !(hasUserKey || hasServerAi);
+  if (autoCheck && (hasUserKey || hasServerAi)) {
+    $('useAI').checked = true;
+  }
+
+  const keyBtn = $('aiKeyBtn');
+  keyBtn.classList.toggle('has-key', geminiActive);
+  keyBtn.textContent = hasUserKey ? 'GEMINI ✓' : provider === 'gemini' ? 'GEMINI ENV' : 'API KEY';
+
+  $('aiChoiceLabel').textContent = geminiActive
+    ? 'Use Gemini synthesis (city, AQI & setup only)'
+    : 'Use AI synthesis (city, AQI & setup only)';
+
+  if ($('useAI').checked && geminiActive) {
+    $('aiModeLabel').textContent = 'Gemini Ready';
+  } else if ($('useAI').checked && hasServerAi) {
+    $('aiModeLabel').textContent = 'AI Ready';
+  } else {
+    $('aiModeLabel').textContent = 'Evidence-Grounded';
+  }
+
+  $('geminiKeyNote').textContent = hasUserKey
+    ? 'Gemini key active in this tab (sessionStorage). Clear anytime.'
+    : provider === 'gemini'
+      ? 'Server GEMINI_API_KEY is active. Paste a key here to override for this tab.'
+      : 'Stored only in this browser tab (sessionStorage) — never saved on the server.';
+}
+
 function openAiDrawer() {
   $('aiPanel').classList.add('open');
   $('aiPanel').setAttribute('aria-hidden', 'false');
@@ -1614,14 +1658,18 @@ async function submitQuestion(text) {
   $('aiMsgs').scrollTop = $('aiMsgs').scrollHeight;
 
   try {
+    const key = getGeminiKey();
+    const extraHeaders = key ? { 'x-gemini-api-key': key } : {};
     const reply = await api(
       'ask',
       'POST',
       { question, allowAI: $('useAI').checked },
-      askAbort.signal
+      askAbort.signal,
+      extraHeaders
     );
     if (askAbort.signal.aborted) return;
     $('aiModeLabel').textContent = reply.mode || 'Evidence-Grounded';
+    if (reply.aiNotice) toast(reply.aiNotice);
     state.messages.push({ role: 'bot', data: reply });
     renderChat();
   } catch {
@@ -2104,6 +2152,49 @@ function bindEvents() {
     else openAiDrawer();
   });
   $('aiClose').addEventListener('click', closeAiDrawer);
+  $('aiKeyBtn').addEventListener('click', () => {
+    const bar = $('aiKeyBar');
+    bar.hidden = !bar.hidden;
+    if (!bar.hidden) {
+      $('geminiKeyInput').value = getGeminiKey();
+      $('geminiKeyInput').focus();
+    }
+  });
+  $('saveGeminiKey').addEventListener('click', () => {
+    const val = $('geminiKeyInput').value.trim();
+    if (val) {
+      try {
+        sessionStorage.setItem('saans_gemini_key', val);
+      } catch {
+        toast('Could not store key in sessionStorage.');
+        return;
+      }
+      $('aiKeyBar').hidden = true;
+      syncAiControls(true);
+      toast('Gemini API key saved for this tab');
+    } else {
+      try {
+        sessionStorage.removeItem('saans_gemini_key');
+      } catch {}
+      syncAiControls(false);
+      toast('Gemini API key cleared');
+    }
+  });
+  $('geminiKeyInput').addEventListener('keydown', e => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      $('saveGeminiKey').click();
+    }
+  });
+  $('clearGeminiKey').addEventListener('click', () => {
+    try {
+      sessionStorage.removeItem('saans_gemini_key');
+    } catch {}
+    $('geminiKeyInput').value = '';
+    syncAiControls(false);
+    toast('Gemini API key cleared');
+  });
+  $('useAI').addEventListener('change', () => syncAiControls(false));
   $('aiClear').addEventListener('click', () => {
     state.messages = [];
     renderChat();
@@ -2133,7 +2224,7 @@ async function init() {
     state.liveForecast = Boolean(session.liveForecastDefault);
     $('modeLive').classList.toggle('on', state.liveForecast);
     $('modeDemo').classList.toggle('on', !state.liveForecast);
-    $('aiChoice').hidden = !session.aiAvailable;
+    syncAiControls(true);
     $('editProfileBtn').disabled = false;
 
     populateSelectors();

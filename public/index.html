@@ -461,9 +461,20 @@
         <span class="ai-mode-pill" id="aiModeLabel">Evidence-Grounded</span>
       </div>
       <div class="ai-head-actions">
+        <button class="ai-head-key" id="aiKeyBtn" type="button" title="Configure Gemini API Key">API KEY</button>
         <button class="ai-head-clear" id="aiClear" type="button" title="Clear chat">CLEAR</button>
         <button class="ai-head-close" id="aiClose" type="button" aria-label="Close assistant"><svg class="ic"><use href="#i-x"/></svg></button>
       </div>
+    </div>
+
+    <div class="ai-key-bar" id="aiKeyBar" hidden>
+      <div class="ai-key-row">
+        <label class="sr" for="geminiKeyInput">Gemini API Key</label>
+        <input id="geminiKeyInput" type="password" placeholder="Paste Gemini API key (AIza…)" autocomplete="off" spellcheck="false" maxlength="200">
+        <button class="ai-key-save" id="saveGeminiKey" type="button">Save</button>
+        <button class="ai-key-clear" id="clearGeminiKey" type="button">Clear</button>
+      </div>
+      <div class="ai-key-note" id="geminiKeyNote">Stored only in this browser tab (sessionStorage) — never saved on the server.</div>
     </div>
 
     <div class="ai-msgs" id="aiMsgs" aria-live="polite"></div>
@@ -479,7 +490,7 @@
     <div class="ai-opt" id="aiChoice" hidden>
       <label class="checkbox-inline">
         <input id="useAI" type="checkbox">
-        <span>Use OpenAI synthesis (city, AQI &amp; setup only)</span>
+        <span id="aiChoiceLabel">Use Gemini synthesis (city, AQI &amp; setup only)</span>
       </label>
     </div>
 

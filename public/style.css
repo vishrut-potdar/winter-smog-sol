@@ -1755,6 +1755,78 @@ textarea {
   gap: 6px;
 }
 
+.ai-head-key {
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.8);
+  color: var(--text-2);
+  font: 600 9.5px var(--f-mono);
+  padding: 4px 8px;
+  border-radius: 7px;
+  letter-spacing: 0.4px;
+}
+
+.ai-head-key.has-key {
+  background: rgba(78, 154, 59, 0.14);
+  border-color: rgba(78, 154, 59, 0.4);
+  color: var(--good);
+}
+
+.ai-key-bar {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line-soft);
+  background: rgba(255, 252, 245, 0.94);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ai-key-bar[hidden] {
+  display: none;
+}
+
+.ai-key-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ai-key-row input {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  padding: 6px 10px;
+  font: 500 12px var(--f-mono);
+  color: var(--text);
+}
+
+.ai-key-save,
+.ai-key-clear {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 6px 10px;
+  font: 600 11px var(--f-ui);
+  flex: none;
+}
+
+.ai-key-save {
+  background: var(--amber);
+  border-color: var(--amber);
+  color: var(--accent-ink);
+}
+
+.ai-key-clear {
+  background: rgba(27, 30, 36, 0.05);
+  color: var(--text-2);
+}
+
+.ai-key-note {
+  font-size: 11px;
+  color: var(--text-3);
+  line-height: 1.35;
+}
+
 .ai-head-clear {
   border: 0;
   background: none;

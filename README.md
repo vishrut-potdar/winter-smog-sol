@@ -43,10 +43,11 @@ No `npm install` or API keys are required. SQLite automatically creates `data/sa
 
 ## Optional Live Integrations
 
-Copy `.env.example` to `.env` and restart:
+Copy `.env.example` to `.env` and restart (or configure these in **Vercel Project Settings → Environment Variables**):
 
 - `LIVE_FORECAST=1` — Fetches 24-hour PM2.5 forecasts from the **Open-Meteo / CAMS Air Quality API** (`Asia/Kolkata`), falling back gracefully to simulated diurnal data if offline.
-- `OPENAI_API_KEY=...` — Enables opt-in **OpenAI Responses API** synthesis (`OPENAI_MODEL=gpt-4.1-mini` by default) grounded strictly in your city/AQI context and curated scientific guidance (no personal identifiers are sent).
+- `GEMINI_API_KEY=...` — Enables **Google Gemini API** synthesis in Ask Saans (`GEMINI_MODEL=gemini-2.5-flash` by default, with automatic fallback to `gemini-2.0-flash`). Alternatively, users can click **API KEY** inside the **Ask Saans** drawer to paste a personal Gemini key stored only in that browser tab's `sessionStorage` (sent via `x-gemini-api-key` header and never persisted on the server).
+- `OPENAI_API_KEY=...` — Optional fallback **OpenAI Responses API** synthesis (`OPENAI_MODEL=gpt-4.1-mini` by default) grounded strictly in your city/AQI context and curated scientific guidance (no personal identifiers are sent).
 - `PORT=3000` — Changes the local server port.
 
 ---
@@ -63,4 +64,4 @@ Copy `.env.example` to `.env` and restart:
 | `/api/trips/:id` | `DELETE` | Delete a single logged trip in the current session |
 | `/api/checklist` | `PUT` | Persist daily action checklist completion |
 | `/api/pledges` | `PUT` | Persist selected community pledges |
-| `/api/ask` | `POST` | Evidence-grounded Q&A with safety guardrails & optional OpenAI synthesis |
+| `/api/ask` | `POST` | Evidence-grounded Q&A with safety guardrails & optional Gemini / OpenAI synthesis |

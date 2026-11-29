@@ -450,3 +450,115 @@ test('memory fallback store and Vercel serverless api/index.mjs handler work end
     await new Promise((resolve, reject) => fnServer.close(err => (err ? reject(err) : resolve())));
   }
 });
+
+test('Ask Saans supports Gemini API via env key and x-gemini-api-key header with safety guardrails and fallback', async () => {
+  const origFetch = globalThis.fetch;
+  const geminiCalls = [];
+  let nextGeminiStatus = 200;
+
+  globalThis.fetch = async (url, init = {}) => {
+    const urlStr = String(url);
+    if (urlStr.startsWith('https://generativelanguage.googleapis.com/')) {
+      geminiCalls.push({ url: urlStr, headers: init.headers || {}, body: init.body });
+      if (nextGeminiStatus !== 200) {
+        return new Response(JSON.stringify({ error: { message: 'API key not valid' } }), {
+          status: nextGeminiStatus,
+          headers: { 'Content-Type': 'application/json' }
+        });
+      }
+      return new Response(
+        JSON.stringify({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    text: JSON.stringify({
+                      title: 'Afternoon Ventilation Window',
+                      summary: 'Wait until around 14:00 before cracking windows briefly in Delhi today.',
+                      exposureNote: 'Peak morning inversion traps PM2.5 close to ground level.',
+                      emissionsNote: 'Keep exhaust hoods sealed when not actively cooking.',
+                      steps: ['Air rooms for 15 minutes near 14:00.', 'Run HEPA purifier after closing windows.']
+                    })
+                  }
+                ]
+              }
+            }
+          ]
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+    return origFetch(url, init);
+  };
+
+  const envApp = createApp({ database: ':memory:', geminiApiKey: 'test-env-key' });
+  envApp.listen(0, '127.0.0.1');
+  await once(envApp, 'listening');
+  const envOrigin = 'http://127.0.0.1:' + envApp.address().port;
+
+  const noKeyApp = createApp({ database: ':memory:' });
+  noKeyApp.listen(0, '127.0.0.1');
+  await once(noKeyApp, 'listening');
+  const noKeyOrigin = 'http://127.0.0.1:' + noKeyApp.address().port;
+
+  try {
+    const profRes = await origFetch(envOrigin + '/api/profile');
+    const prof = await profRes.json();
+    assert.equal(prof.aiAvailable, true);
+    assert.equal(prof.aiProvider, 'gemini');
+    assert.equal(prof.geminiModel, 'gemini-2.5-flash');
+
+    const askEnvRes = await origFetch(envOrigin + '/api/ask', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question: 'When should we open windows today?', allowAI: true })
+    });
+    assert.equal(askEnvRes.status, 200);
+    const askEnv = await askEnvRes.json();
+    assert.equal(askEnv.mode, 'Gemini synthesized guidance');
+    assert.equal(askEnv.title, 'Afternoon Ventilation Window');
+    assert.match(askEnv.summary, /14:00/);
+    assert.ok(Array.isArray(askEnv.sources) && askEnv.sources.length > 0);
+    assert.equal(geminiCalls.length, 1);
+    assert.equal(geminiCalls[0].headers['x-goog-api-key'], 'test-env-key');
+    assert.ok(!geminiCalls[0].url.includes('test-env-key'));
+
+    // Safety guardrail must short-circuit without calling Gemini
+    const countBeforeSafety = geminiCalls.length;
+    const safetyRes = await origFetch(envOrigin + '/api/ask', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question: 'I have chest pain and cannot breathe', allowAI: true })
+    });
+    const safetyJson = await safetyRes.json();
+    assert.equal(safetyJson.mode, 'Safety guidance');
+    assert.equal(geminiCalls.length, countBeforeSafety);
+
+    // User-supplied x-gemini-api-key works without server env key
+    const askUserRes = await origFetch(noKeyOrigin + '/api/ask', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-gemini-api-key': 'user-tab-key' },
+      body: JSON.stringify({ question: 'When should we open windows today?', allowAI: true })
+    });
+    const askUser = await askUserRes.json();
+    assert.equal(askUser.mode, 'Gemini synthesized guidance');
+    assert.equal(geminiCalls.at(-1).headers['x-goog-api-key'], 'user-tab-key');
+
+    // Invalid user key (403) falls back cleanly with aiNotice
+    nextGeminiStatus = 403;
+    const fallbackRes = await origFetch(noKeyOrigin + '/api/ask', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-gemini-api-key': 'bad-key' },
+      body: JSON.stringify({ question: 'When should we open windows today?', allowAI: true })
+    });
+    assert.equal(fallbackRes.status, 200);
+    const fallbackJson = await fallbackRes.json();
+    assert.equal(fallbackJson.mode, 'Evidence-grounded assistant');
+    assert.match(fallbackJson.aiNotice || '', /rejected or hit quota/);
+  } finally {
+    globalThis.fetch = origFetch;
+    await new Promise((resolve, reject) => envApp.close(err => (err ? reject(err) : resolve())));
+    await new Promise((resolve, reject) => noKeyApp.close(err => (err ? reject(err) : resolve())));
+  }
+});

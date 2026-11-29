@@ -8,6 +8,7 @@
   },
   "scripts": {
     "start": "node --env-file-if-exists=.env server.mjs",
-    "test": "node --test"
+    "test": "node --test",
+    "check": "node --input-type=module -e \"import { readdirSync, existsSync } from 'node:fs'; import { execFileSync } from 'node:child_process'; const files = ['server.mjs', 'api/index.mjs', 'public/app.js', ...readdirSync('lib').filter(f => f.endsWith('.mjs')).map(f => 'lib/' + f), ...(existsSync('public/js') ? readdirSync('public/js').filter(f => f.endsWith('.js')).map(f => 'public/js/' + f) : [])]; for (const f of files) execFileSync(process.execPath, ['--check', f], { stdio: 'inherit' });\""
   }
 }

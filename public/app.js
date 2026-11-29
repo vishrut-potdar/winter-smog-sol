@@ -50,8 +50,8 @@ const HOTSPOT_TYPES = [
 ];
 
 const BASEMAPS = {
-  street: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-  terrain: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+  street: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+  terrain: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
   satellite: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
 };
 
@@ -1061,7 +1061,7 @@ function renderRadarMap() {
   if (!leafletMap) {
     leafletMap = window.L.map('radarMap', { zoomControl: false }).setView([activeInfo.lat, activeInfo.lon], 5);
     leafletTileLayer = window.L.tileLayer(BASEMAPS[state.basemap] || BASEMAPS.street, {
-      attribution: '&copy; OpenStreetMap contributors'
+      attribution: 'Tiles &copy; Esri'
     }).addTo(leafletMap);
   } else {
     leafletMap.invalidateSize();
@@ -1825,13 +1825,24 @@ function bindEvents() {
     } else if (e.key === 'Escape') {
       $('searchList').classList.remove('show');
       $('searchInput').blur();
-    } else if (e.key === 'Enter' && searchMatches.length) {
+    } else if (e.key === 'Enter') {
       e.preventDefault();
-      const chosen = searchMatches[searchHl] || searchMatches[0];
-      $('searchList').classList.remove('show');
-      $('searchInput').value = '';
-      $('searchInput').blur();
-      await switchCity(chosen.name, chosen.builtIn ? null : chosen);
+      let chosen = searchMatches[searchHl] || searchMatches[0];
+      const qVal = $('searchInput').value.trim();
+      if (!chosen && qVal.length >= 2) {
+        try {
+          const data = await api('geocode?q=' + encodeURIComponent(qVal));
+          chosen = data.results?.[0] || null;
+        } catch {}
+      }
+      if (chosen) {
+        clearTimeout(geocodeTimer);
+        geocodeAbort?.abort();
+        $('searchList').classList.remove('show');
+        $('searchInput').value = '';
+        $('searchInput').blur();
+        await switchCity(chosen.name, chosen.builtIn ? null : chosen);
+      }
     }
   });
 

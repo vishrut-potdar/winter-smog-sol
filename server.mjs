@@ -1,9 +1,8 @@
 import { createServer } from 'node:http';
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdirSync, readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DatabaseSync } from 'node:sqlite';
 import {
   AQI_BANDS,
   CITIES,
@@ -25,19 +24,29 @@ import {
   checkSafetyGuardrails,
   resolveReading
 } from './lib/engine.mjs';
+import { createStore } from './lib/store.mjs';
 
-const ASSETS = new Map(
-  [
+function loadAssets() {
+  const entries = [
     ['/', ['index.html', 'text/html']],
     ['/index.html', ['index.html', 'text/html']],
     ['/app.js', ['app.js', 'text/javascript']],
     ['/style.css', ['style.css', 'text/css']]
-  ].map(([route, [file, type]]) => {
-    const content = readFileSync(new URL('./public/' + file, import.meta.url));
-    const etag = '"' + createHash('sha256').update(content).digest('base64url').slice(0, 16) + '"';
-    return [route, [content, type, etag]];
-  })
-);
+  ];
+  const map = new Map();
+  for (const [route, [file, type]] of entries) {
+    try {
+      const content = readFileSync(new URL('./public/' + file, import.meta.url));
+      const etag = '"' + createHash('sha256').update(content).digest('base64url').slice(0, 16) + '"';
+      map.set(route, [content, type, etag]);
+    } catch {
+      // On serverless deployments, static files may be served directly by CDN
+    }
+  }
+  return map;
+}
+
+const ASSETS = loadAssets();
 
 const COOKIE_NAME = 'saans_session';
 const LIVE_FORECAST_TTL_MS = 5 * 60 * 1000;
@@ -127,6 +136,27 @@ function validateProfile(input) {
 }
 
 async function readInput(req) {
+  if (req.body !== undefined) {
+    if (typeof req.body === 'string') {
+      if (Buffer.byteLength(req.body) > 16384) {
+        throw new HttpError(413, 'Request payload is too large.');
+      }
+      return req.body ? JSON.parse(req.body) : {};
+    }
+    if (Buffer.isBuffer(req.body)) {
+      if (req.body.length > 16384) {
+        throw new HttpError(413, 'Request payload is too large.');
+      }
+      return req.body.length ? JSON.parse(req.body.toString('utf8')) : {};
+    }
+    if (typeof req.body === 'object' && req.body !== null) {
+      if (Buffer.byteLength(JSON.stringify(req.body)) > 16384) {
+        throw new HttpError(413, 'Request payload is too large.');
+      }
+      return req.body;
+    }
+  }
+
   let size = 0;
   const buffers = [];
   for await (const chunk of req) {
@@ -140,10 +170,10 @@ async function readInput(req) {
   return JSON.parse(Buffer.concat(buffers).toString('utf8'));
 }
 
-async function fetchForecast(city, live, reading, profile) {
+async function fetchForecast(city, live, reading, profile, force = false) {
   let rawForecast;
   if (live) {
-    const cached = LIVE_FORECAST_CACHE.get(city);
+    const cached = !force ? LIVE_FORECAST_CACHE.get(city) : null;
     if (cached && cached.expires > Date.now()) {
       rawForecast = cached.data;
     } else {
@@ -302,66 +332,22 @@ function summarizeTripStats(row) {
   };
 }
 
-export function createApp({
+export function createHandler({
   database = ':memory:',
+  forceMemory = false,
   live = false,
   apiKey = '',
   model = 'gpt-4.1-mini'
 } = {}) {
-  if (database !== ':memory:') {
-    mkdirSync(dirname(database), { recursive: true });
-  }
-  const db = new DatabaseSync(database);
-  db.exec(`
-    PRAGMA foreign_keys = ON;
-    PRAGMA journal_mode = WAL;
-    PRAGMA busy_timeout = 3000;
-    CREATE TABLE IF NOT EXISTS profiles (
-      id TEXT PRIMARY KEY,
-      settings TEXT NOT NULL,
-      checklist TEXT NOT NULL DEFAULT '{}',
-      pledges TEXT NOT NULL DEFAULT '[]'
-    );
-    CREATE TABLE IF NOT EXISTS trips (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      session TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
-      created TEXT NOT NULL,
-      details TEXT NOT NULL
-    );
-    CREATE INDEX IF NOT EXISTS idx_trips_session ON trips (session, id DESC);
-  `);
-
-  const statements = {
-    getProfile: db.prepare('SELECT settings, checklist, pledges FROM profiles WHERE id = ?'),
-    insertProfile: db.prepare(
-      'INSERT INTO profiles (id, settings, checklist, pledges) VALUES (?, ?, ?, ?)'
-    ),
-    updateSettings: db.prepare('UPDATE profiles SET settings = ? WHERE id = ?'),
-    updateChecklist: db.prepare('UPDATE profiles SET checklist = ? WHERE id = ?'),
-    updatePledges: db.prepare('UPDATE profiles SET pledges = ? WHERE id = ?'),
-    addTrip: db.prepare('INSERT INTO trips (session, created, details) VALUES (?, ?, ?)'),
-    listTrips: db.prepare(
-      'SELECT id, created, details FROM trips WHERE session = ? ORDER BY id DESC LIMIT 25'
-    ),
-    tripStatsAgg: db.prepare(`
-      SELECT
-        COUNT(*) AS count,
-        COALESCE(SUM(CAST(json_extract(details, '$.delta') AS REAL)), 0) AS totalAvoidedKg,
-        COALESCE(SUM(CAST(json_extract(details, '$.km') AS REAL)), 0) AS totalKm
-      FROM trips
-      WHERE session = ?
-    `),
-    deleteTripById: db.prepare('DELETE FROM trips WHERE id = ? AND session = ?'),
-    clearTrips: db.prepare('DELETE FROM trips WHERE session = ?')
-  };
+  const store = createStore(database, { forceMemory });
 
   function getSessionTrips(sessionId) {
-    const recent = statements.listTrips.all(sessionId).map(row => ({
+    const recent = store.listTrips(sessionId).map(row => ({
       id: row.id,
       created: row.created,
       ...JSON.parse(row.details)
     }));
-    const statsRow = statements.tripStatsAgg.get(sessionId);
+    const statsRow = store.tripStatsAgg(sessionId);
     return { trips: recent, stats: summarizeTripStats(statsRow) };
   }
 
@@ -392,7 +378,7 @@ export function createApp({
     };
   }
 
-  const server = createServer(async (req, res) => {
+  const handler = async (req, res) => {
     const json = (status, data) => {
       res.writeHead(status, {
         'Content-Type': 'application/json; charset=utf-8',
@@ -404,13 +390,13 @@ export function createApp({
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('Referrer-Policy', 'no-referrer');
-    res.setHeader('Permissions-Policy', 'geolocation=(), camera=(), microphone=()');
+    res.setHeader('Permissions-Policy', 'geolocation=(), camera=(), microphone=(self)');
     res.setHeader(
       'Content-Security-Policy',
-      "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
+      "default-src 'self'; script-src 'self' https://unpkg.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://unpkg.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://*.basemaps.cartocdn.com https://server.arcgisonline.com https://*.tile.openstreetmap.org https://unpkg.com; connect-src 'self' https://air-quality-api.open-meteo.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
     );
 
-    const url = new URL(req.url, 'http://localhost');
+    const url = new URL(req.url || '/', 'http://localhost');
     const path = url.pathname;
     const method = req.method;
 
@@ -456,16 +442,17 @@ export function createApp({
     let sessionId = req.headers.cookie?.match(
       /(?:^|;\s*)saans_session=([0-9a-f-]{36})(?:;|$)/
     )?.[1];
-    let row = sessionId && statements.getProfile.get(sessionId);
+    let row = sessionId && store.getProfile(sessionId);
 
     if (!row) {
       sessionId = randomUUID();
       const defaultSettings = JSON.stringify(DEFAULT_PROFILE);
-      statements.insertProfile.run(sessionId, defaultSettings, '{}', '[]');
+      store.insertProfile(sessionId, defaultSettings, '{}', '[]');
       row = { settings: defaultSettings, checklist: '{}', pledges: '[]' };
+      const secureFlag = req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
       res.setHeader(
         'Set-Cookie',
-        `${COOKIE_NAME}=${sessionId}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000`
+        `${COOKIE_NAME}=${sessionId}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000${secureFlag}`
       );
     }
 
@@ -480,7 +467,7 @@ export function createApp({
       if (method === 'PUT' && path === '/api/profile') {
         const nextProfile = validateProfile(await readInput(req));
         const serialized = JSON.stringify(nextProfile);
-        statements.updateSettings.run(serialized, sessionId);
+        store.updateSettings(serialized, sessionId);
         row = { ...row, settings: serialized };
         return json(200, hydrateSession(sessionId, row));
       }
@@ -492,11 +479,12 @@ export function createApp({
         }
         const liveParam = url.searchParams.get('live');
         const useLive = liveParam === null ? Boolean(live) : liveParam === '1';
+        const force = url.searchParams.get('force') === '1';
         const cityReading =
           city === currentProfile.city
             ? currentReading
             : resolveReading({ ...currentProfile, city, aqi: null, time: '' });
-        const forecastData = await fetchForecast(city, useLive, cityReading, currentProfile);
+        const forecastData = await fetchForecast(city, useLive, cityReading, currentProfile, force);
         return json(200, forecastData);
       }
 
@@ -534,7 +522,7 @@ export function createApp({
           aqi: currentReading.value
         };
         const created = new Date().toISOString();
-        const info = statements.addTrip.run(sessionId, created, JSON.stringify(details));
+        const info = store.addTrip(sessionId, created, JSON.stringify(details));
         const { stats } = getSessionTrips(sessionId);
         return json(201, {
           trip: { id: Number(info.lastInsertRowid), created, ...details },
@@ -548,7 +536,7 @@ export function createApp({
           return json(400, { error: 'Invalid trip ID.' });
         }
         const tripId = Number(idRaw);
-        const info = statements.deleteTripById.run(tripId, sessionId);
+        const info = store.deleteTripById(tripId, sessionId);
         if (info.changes === 0) {
           return json(404, { error: 'Trip not found.' });
         }
@@ -557,7 +545,7 @@ export function createApp({
       }
 
       if (method === 'DELETE' && path === '/api/trips') {
-        statements.clearTrips.run(sessionId);
+        store.clearTrips(sessionId);
         const { stats } = getSessionTrips(sessionId);
         return json(200, { cleared: true, stats });
       }
@@ -578,7 +566,7 @@ export function createApp({
           date: body.date,
           completed: [...new Set(body.completed)]
         };
-        statements.updateChecklist.run(JSON.stringify(checklist), sessionId);
+        store.updateChecklist(JSON.stringify(checklist), sessionId);
         return json(200, { checklist });
       }
 
@@ -593,7 +581,7 @@ export function createApp({
           throw new Error('Invalid community pledges payload.');
         }
         const pledges = [...new Set(body.pledges)];
-        statements.updatePledges.run(JSON.stringify(pledges), sessionId);
+        store.updatePledges(JSON.stringify(pledges), sessionId);
         return json(200, { pledges });
       }
 
@@ -618,10 +606,30 @@ export function createApp({
         error: error instanceof SyntaxError ? 'Invalid JSON.' : error.message
       });
     }
-  });
+  };
 
-  server.on('close', () => db.close());
+  handler.close = () => store.close();
+  return handler;
+}
+
+export function createApp(options = {}) {
+  const handler = createHandler(options);
+  const server = createServer(handler);
+  server.on('close', () => handler.close());
   return server;
+}
+
+let cachedServerlessHandler = null;
+export default function handler(req, res) {
+  if (!cachedServerlessHandler) {
+    cachedServerlessHandler = createHandler({
+      database: process.env.VERCEL ? '/tmp/saans.sqlite' : ':memory:',
+      live: process.env.LIVE_FORECAST === '1',
+      apiKey: process.env.OPENAI_API_KEY || '',
+      model: process.env.OPENAI_MODEL || 'gpt-4.1-mini'
+    });
+  }
+  return cachedServerlessHandler(req, res);
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {

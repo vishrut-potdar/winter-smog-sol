@@ -368,3 +368,55 @@ test('Q&A classifier covers all topics, stale manual AQI is detected, and foreca
     await new Promise((resolve, reject) => app.close(err => (err ? reject(err) : resolve())));
   }
 });
+
+test('memory fallback store and Vercel serverless api/index.mjs handler work end-to-end', async () => {
+  const { createServer } = await import('node:http');
+  const { default: vercelHandler } = await import('../api/index.mjs');
+
+  const memApp = createApp({ forceMemory: true });
+  memApp.listen(0, '127.0.0.1');
+  await once(memApp, 'listening');
+  const memOrigin = 'http://127.0.0.1:' + memApp.address().port;
+
+  const fnServer = createServer((req, res) => vercelHandler(req, res));
+  fnServer.listen(0, '127.0.0.1');
+  await once(fnServer, 'listening');
+  const fnOrigin = 'http://127.0.0.1:' + fnServer.address().port;
+
+  try {
+    // Memory store HTTP workflow
+    const bootRes = await fetch(memOrigin + '/api/profile');
+    assert.equal(bootRes.status, 200);
+    const cookie = bootRes.headers.get('set-cookie').split(';')[0];
+
+    const tripRes = await fetch(memOrigin + '/api/trips', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ from: 'car', to: 'metro', km: 12, occupants: 1 })
+    });
+    assert.equal(tripRes.status, 201);
+    const tripData = await tripRes.json();
+    assert.equal(tripData.stats.count, 1);
+
+    const delRes = await fetch(memOrigin + `/api/trips/${tripData.trip.id}`, {
+      method: 'DELETE',
+      headers: { Cookie: cookie }
+    });
+    assert.equal(delRes.status, 200);
+
+    // Serverless entrypoint /api/meta & /api/profile with x-forwarded-proto: https
+    const metaRes = await fetch(fnOrigin + '/api/meta');
+    assert.equal(metaRes.status, 200);
+    const meta = await metaRes.json();
+    assert.ok(Object.hasOwn(meta.cities, 'Jaipur'));
+
+    const fnProf = await fetch(fnOrigin + '/api/profile', {
+      headers: { 'x-forwarded-proto': 'https' }
+    });
+    assert.equal(fnProf.status, 200);
+    assert.match(fnProf.headers.get('set-cookie') || '', /; Secure/);
+  } finally {
+    await new Promise((resolve, reject) => memApp.close(err => (err ? reject(err) : resolve())));
+    await new Promise((resolve, reject) => fnServer.close(err => (err ? reject(err) : resolve())));
+  }
+});

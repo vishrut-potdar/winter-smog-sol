@@ -5,183 +5,282 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
   <title>Saans — GenAI-Powered Winter Smog Assistant</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a06f10' stroke-width='2' stroke-linecap='round'><path d='M5 15a7 7 0 0 1 14 0'/><path d='M2 19h20'/></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@1,9..144,500;1,9..144,600&family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+  <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
   <link rel="stylesheet" href="style.css">
   <script defer src="app.js"></script>
 </head>
 <body id="top">
   <a class="skip-link" href="#mainContent">Skip to main content</a>
-  <header class="site-header">
-    <div class="container header-bar">
-      <a class="brand" href="#top">
-        <span class="brand-mark" aria-hidden="true">≋</span>
-        <span>
-          <span class="brand-name">saans</span>
-          <span class="brand-sub">WINTER SMOG ASSISTANT</span>
-        </span>
+
+  <svg width="0" height="0" class="sr" aria-hidden="true">
+    <defs>
+      <symbol id="i-brand" viewBox="0 0 24 24"><path d="M5 15a7 7 0 0 1 14 0"/><path d="M2 19h20"/></symbol>
+      <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s-7-6.1-7-11a7 7 0 0 1 14 0c0 4.9-7 11-7 11Z"/><circle cx="12" cy="10" r="2.5"/></symbol>
+      <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 9a6 6 0 0 1 12 0c0 5 2 6 2 6H4s2-1 2-6"/><path d="M10.3 20a2 2 0 0 0 3.4 0"/></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5 21 21"/></symbol>
+      <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.6-6.4M21 3v6h-6"/></symbol>
+      <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></symbol>
+      <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V6M6 12l6-6 6 6"/></symbol>
+      <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 5v13M6 12l6 6 6-6"/></symbol>
+      <symbol id="i-spark" viewBox="0 0 24 24"><path d="M11 3l1.7 5L18 9.7l-5.3 1.7L11 16.4l-1.7-5L4 9.7l5.3-1.7Z"/><path d="M18.5 14.5l.9 2.4 2.4.9-2.4.9-.9 2.4-.9-2.4-2.4-.9 2.4-.9Z"/></symbol>
+      <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></symbol>
+      <symbol id="i-send" viewBox="0 0 24 24"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4Z"/></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+      <symbol id="i-locate" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/><circle cx="12" cy="12" r="2"/></symbol>
+      <symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></symbol>
+      <symbol id="i-wind" viewBox="0 0 24 24"><path d="M12.8 19.6A2 2 0 1 0 14 16H3M17.5 8a2.5 2.5 0 1 1 2 4H3M9.8 4.4A2 2 0 1 1 11 8H3"/></symbol>
+      <symbol id="i-gauge" viewBox="0 0 24 24"><path d="M5.5 18.5a8.5 8.5 0 1 1 13 0M12 14.5l3.2-4.2"/><circle cx="12" cy="14.5" r="1"/></symbol>
+      <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+      <symbol id="i-dl" viewBox="0 0 24 24"><path d="M12 4v10M8 10l4 4 4-4"/><path d="M5 19h14"/></symbol>
+      <symbol id="i-ul" viewBox="0 0 24 24"><path d="M12 14V4M8 8l4-4 4 4"/><path d="M5 19h14"/></symbol>
+      <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16"/><path d="M9 7V5h6v2"/><path d="M6.5 7l1 13h9l1-13"/></symbol>
+      <symbol id="i-volume" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></symbol>
+      <symbol id="i-haze" viewBox="0 0 24 24"><path d="M17.5 15H9a7 7 0 1 1 6.7-9h1.8a4.5 4.5 0 1 1 0 9Z"/><path d="M6.5 18.3h11M8.5 21.3h9"/></symbol>
+    </defs>
+  </svg>
+
+  <canvas id="sky"></canvas>
+  <div id="grain"></div>
+
+  <main class="page" id="mainContent" tabindex="-1">
+    <!-- Floating Dual-Pill Navbar -->
+    <nav class="navbar glass" id="nav" aria-label="Primary">
+      <a class="brand" href="#tab-now" data-tab="now">
+        <svg class="ic" aria-hidden="true"><use href="#i-brand"/></svg>
+        <span class="bl">Saans</span>
       </a>
 
-      <nav class="main-nav" aria-label="Primary sections">
-        <a href="#forecast">Forecast</a>
-        <a href="#planner">Daily Plan</a>
-        <a href="#indoor">Indoor Air</a>
-        <a href="#commute">Commute &amp; Impact</a>
-        <a href="#ask">Ask Saans</a>
-        <a href="#community">Community</a>
-      </nav>
-
-      <div class="header-controls">
-        <label class="sr" for="quickCity">Quick city selector</label>
-        <select id="quickCity" class="city-select" aria-label="Select city"></select>
-        <button id="editProfileBtn" class="btn-secondary" disabled>Edit profile</button>
+      <div class="nav-links" id="navLinks">
+        <a href="#tab-now" data-tab="now" class="active">Now</a>
+        <a href="#tab-radar" data-tab="radar">Smog Map<span class="nav-alert-dot" id="navAlertDot" hidden></span></a>
+        <a href="#tab-indoor" data-tab="indoor">Indoor Air</a>
+        <a href="#tab-commute" data-tab="commute">Commute</a>
+        <a href="#tab-community" data-tab="community">Community</a>
+        <a href="#tab-sources" data-tab="sources">Sources</a>
+        <a href="#tab-offline" data-tab="offline">Offline</a>
       </div>
-    </div>
-  </header>
 
-  <main id="mainContent" tabindex="-1">
-    <!-- Hero & Live AQI Card -->
-    <section class="hero">
-      <div class="container hero-grid">
-        <div class="hero-copy">
-          <p class="eyebrow hero-eyebrow">✦ GENAI-POWERED CLEAN-AIR ASSISTANT</p>
-          <h1>Make a plan.<br><em>Breathe easier.</em></h1>
-          <p class="hero-lead">
-            Turn air quality readings into personalized daily routines, indoor air steps,
-            and sustainable commutes — balancing what you breathe with what you emit.
-          </p>
-          <div id="heroBadges" class="hero-pills" aria-label="Household summary"></div>
-          <div class="sdg-strip" aria-label="Sustainable Development Goals">
-            <span class="sdg-chip">SDG 3 · Health</span>
-            <span class="sdg-chip">SDG 11 · Cities</span>
-            <span class="sdg-chip">SDG 13 · Climate</span>
+      <div class="bellwrap">
+        <button class="ibtn" id="btnBell" type="button" aria-label="Notifications" title="Smog Alerts & Notifications">
+          <svg class="ic"><use href="#i-bell"/></svg>
+          <span class="badge" id="bellBadge" hidden>0</span>
+        </button>
+        <div class="notif" id="notifPanel">
+          <div class="notif-head">
+            <span class="sec-k">Smog Alerts</span>
+            <button class="n-clear" id="notifClear" type="button">CLEAR</button>
+          </div>
+          <div class="notif-list" id="notifList"></div>
+        </div>
+      </div>
+
+      <div class="search">
+        <div class="search-pill">
+          <svg class="ic"><use href="#i-search"/></svg>
+          <input id="searchInput" placeholder="Search city…" autocomplete="off" spellcheck="false" aria-label="Search Indian city">
+        </div>
+        <div class="search-list" id="searchList"></div>
+      </div>
+
+      <button class="ibtn" id="editProfileBtn" type="button" aria-label="Household profile" title="Household Profile & Manual AQI" disabled>
+        <svg class="ic"><use href="#i-sliders"/></svg>
+      </button>
+
+      <div class="unit" role="group" aria-label="Forecast source">
+        <button id="modeDemo" type="button" class="on" title="Simulated diurnal scenario">DEMO</button>
+        <button id="modeLive" type="button" title="Live Open-Meteo / CAMS feed">LIVE</button>
+      </div>
+
+      <button class="ibtn" id="btnRefresh" type="button" aria-label="Refresh forecast" title="Refresh PM2.5 Forecast">
+        <svg class="ic"><use href="#i-refresh"/></svg>
+      </button>
+
+      <span class="clock" id="clock">--:--:--</span>
+    </nav>
+
+    <!-- ==================== TAB 1: NOW ==================== -->
+    <section class="tab on" id="tab-now">
+      <header class="hero" id="now">
+        <span class="sec-k"><b>01</b>Today · Air Quality Instrument</span>
+        <div class="today-grid">
+          <div class="today-main">
+            <div class="today-city">
+              <svg class="ic"><use href="#i-pin"/></svg>
+              <span id="tCity">Delhi</span>
+              <span class="sub" id="tSub">NCR · India</span>
+            </div>
+            <div class="today-date" id="tDate">WINTER SMOG MONITOR · ASIA/KOLKATA</div>
+            <div class="today-temp">
+              <span id="tAqi">428</span>
+              <span class="deg" id="tUnit">AQI</span>
+            </div>
+            <div class="today-cond">
+              <span id="tBandBadge" class="cond-badge">Severe</span>
+              <span id="tHousehold">—</span>
+              <span class="h-scrub" id="tScrub"></span>
+            </div>
+            <p class="hero-note" id="readNote"></p>
+          </div>
+
+          <div class="today-side">
+            <div class="today-icon"><svg class="wic"><use href="#i-haze"/></svg></div>
+            <div class="today-hilo" id="tHiLo">Best 14:00 · Peak 06:00</div>
+            <button class="obtn amber" id="enterAqiBtn" type="button">Enter CPCB AQI</button>
+          </div>
+        </div>
+      </header>
+
+      <section class="module tl" id="timeline">
+        <div class="tl-head">
+          <span class="sec-k"><b>02</b>PM2.5 Nowcast · Next 24 Hours</span>
+          <span class="sec-hint">HOVER · DRAG TO SCRUB</span>
+          <div class="tl-read" id="tlRead"></div>
+          <button class="nowbtn" id="nowBtn" type="button">BACK TO NOW</button>
+        </div>
+        <div class="nowcast" id="nowSum"></div>
+        <div class="tl-body" id="tlBody">
+          <svg id="tlSvg" height="224" role="img" aria-label="24-hour PM2.5 scrubbable forecast curve"></svg>
+          <div class="tl-chip" id="tlChip"></div>
+        </div>
+      </section>
+
+      <div class="panels">
+        <section class="module card-aqi" id="air">
+          <div class="p-head">
+            <span class="sec-k"><b>03</b>Air Quality</span>
+            <span class="sec-k" id="readingSourceTag">INDIA CPCB</span>
+          </div>
+          <div class="aqi-top">
+            <div class="gauge"><svg id="gaugeSvg" viewBox="0 0 240 140" role="img" aria-label="CPCB AQI Gauge"></svg></div>
+            <div class="aqi-nums">
+              <div class="aqi-n" id="aqiNum">428</div>
+              <div class="aqi-cat" id="aqiCat">SEVERE</div>
+            </div>
+          </div>
+          <p class="aqi-adv" id="aqiAdv"></p>
+          <div class="aqi-dom" id="aqiDom">DOMINANT POLLUTANT — PM2.5</div>
+          <div class="aqi-spark" id="sparkBox">
+            <div class="spark-cap" id="sparkCap"><span>PM2.5 · 24H SERIES</span><span id="sparkPeak"></span></div>
+            <div id="sparkWrap"><svg id="sparkSvg" height="44"></svg></div>
+          </div>
+          <div class="meters" id="meters"></div>
+        </section>
+
+        <section class="module card-wheel" id="wheel">
+          <div class="wheel-head">
+            <span class="sec-k"><b>04</b>Household &amp; Conditions · Scroll</span>
+            <div class="w-arrows">
+              <button class="w-arrow" id="wPrev" type="button" aria-label="Previous card"><svg class="ic"><use href="#i-up"/></svg></button>
+              <button class="w-arrow" id="wNext" type="button" aria-label="Next card"><svg class="ic"><use href="#i-down"/></svg></button>
+            </div>
+          </div>
+          <div class="wheel-strip" id="wheelStrip" tabindex="0" aria-label="Household smog condition cards"></div>
+          <div class="w-dots" id="wheelDots"></div>
+        </section>
+      </div>
+
+      <section class="module" id="planner">
+        <div class="p-head">
+          <span class="sec-k"><b>05</b>Personalized Daily Action Plan</span>
+          <span class="sec-k" id="checklistProgress">0 / 5 DONE TODAY</span>
+        </div>
+        <div class="routine-strip" id="timelineList"></div>
+        <div class="action-grid" id="actionCards"></div>
+      </section>
+    </section>
+
+    <!-- ==================== TAB 2: SMOG MAP & ALERTS ==================== -->
+    <section class="tab" id="tab-radar">
+      <div class="rad-alert-banner nom" id="radarAlertBanner">
+        <div class="rad-alert-icon" id="radAlertBannerIco"><svg class="ic"><use href="#i-check"/></svg></div>
+        <div class="rad-alert-info">
+          <div class="rad-alert-tit" id="radAlertBannerTit">Air Quality Status</div>
+          <div class="rad-alert-desc" id="radAlertBannerDesc">Loading city air quality status…</div>
+        </div>
+        <button class="rad-alert-jump" id="radAlertJumpBtn" type="button">Inspect Signals ↓</button>
+      </div>
+
+      <div class="module">
+        <div class="p-head">
+          <span class="sec-k"><b>01</b>Interactive Indian Cities AQI Map</span>
+          <span class="sec-k" id="radarSubhead">Click any city pin to switch profile</span>
+        </div>
+
+        <div class="radar-head">
+          <span class="rtime-badge"><span class="live-dot"></span><span id="radarStatusTxt">10 CPCB SCENARIO STATIONS</span></span>
+          <div class="radar-base-toggles" id="rBaseToggle">
+            <button class="r-basemap-btn active" type="button" data-base="voyager">Voyager</button>
+            <button class="r-basemap-btn" type="button" data-base="dark">Dark</button>
+            <button class="r-basemap-btn" type="button" data-base="satellite">Satellite</button>
           </div>
         </div>
 
-        <aside class="aqi-card" aria-label="Active Air Quality Reading">
-          <div class="aqi-card-top">
-            <div>
-              <span class="city-title" id="cityLabel">Delhi, India</span>
-              <span class="region-meta" id="regionLabel">NCR</span>
+        <div class="radar-map-wrap">
+          <div id="radarMap"></div>
+          <div class="radar-overlay-ctrls">
+            <button class="radar-map-btn" id="rBtnCenter" type="button" title="Center on active city" aria-label="Center map"><svg class="ic"><use href="#i-locate"/></svg></button>
+            <button class="radar-map-btn" id="rBtnZoomIn" type="button" title="Zoom in" aria-label="Zoom in"><svg class="ic"><use href="#i-plus"/></svg></button>
+            <button class="radar-map-btn" id="rBtnZoomOut" type="button" title="Zoom out" aria-label="Zoom out"><svg class="ic"><use href="#i-down"/></svg></button>
+          </div>
+        </div>
+
+        <div class="radar-stat-grid" id="mapTelemetry"></div>
+      </div>
+
+      <section class="module" id="radarAlertsSection">
+        <div class="p-head">
+          <span class="sec-k"><b>02</b>Active Smog &amp; Exposure Signals</span>
+          <span class="sec-k">Multi-factor triage</span>
+        </div>
+        <div id="sevList"></div>
+        <div class="note-card">
+          <b>Dual-impact triage:</b> Signals combine city AQI, diurnal temperature inversions, household vulnerability, and open-air commute exposure. Always verify official <a href="https://app.cpcbccr.com/AQI_India/" target="_blank" rel="noopener noreferrer">CPCB station readings ↗</a>.
+        </div>
+      </section>
+    </section>
+
+    <!-- ==================== TAB 3: INDOOR AIR ==================== -->
+    <section class="tab" id="tab-indoor">
+      <div class="two-col indoor-cols">
+        <section class="module">
+          <div class="p-head">
+            <span class="sec-k"><b>01</b>Indoor Protection Readiness</span>
+            <span class="sec-k" id="readinessLabel">—</span>
+          </div>
+          <div id="indoorPie" class="pie-box"></div>
+          <div class="note-card" id="indoorSummary"></div>
+        </section>
+
+        <section class="module">
+          <div class="p-head">
+            <span class="sec-k"><b>02</b>Affordable Indoor Air Advisor</span>
+            <div class="tab-group" role="tablist" aria-label="Filter indoor recommendations by cost">
+              <button type="button" role="tab" aria-selected="true" class="tab-btn active" data-tier="all">All</button>
+              <button type="button" role="tab" aria-selected="false" class="tab-btn" data-tier="free">₹0 Habits</button>
+              <button type="button" role="tab" aria-selected="false" class="tab-btn" data-tier="diy">Low-Cost / DIY</button>
+              <button type="button" role="tab" aria-selected="false" class="tab-btn" data-tier="equipment">Appliances</button>
             </div>
-            <span id="readingMode" class="pill-badge">Demo scenario</span>
           </div>
-
-          <div class="aqi-readout">
-            <strong id="aqiValue" class="aqi-number">428</strong>
-            <div>
-              <span class="aqi-unit">INDIA AQI (CPCB)</span>
-              <b id="bandLabel" class="band-name">Severe</b>
-              <span id="bandSummary" class="band-summary"></span>
-            </div>
-          </div>
-
-          <div class="scale-wrap" aria-hidden="true">
-            <div class="scale-bar"></div>
-            <div id="aqiMarker" class="scale-marker"></div>
-          </div>
-          <div class="scale-labels">
-            <span>0 · Good</span>
-            <span>200 · Poor</span>
-            <span>500 · Severe</span>
-          </div>
-
-          <p id="readNote" class="read-note"></p>
-          <div class="aqi-actions">
-            <button id="enterAqiBtn" type="button" class="btn-ghost-light">Enter CPCB AQI</button>
-            <a href="https://app.cpcbccr.com/AQI_India/" target="_blank" rel="noopener noreferrer" class="link-light">Check live CPCB ↗</a>
-          </div>
-        </aside>
+          <div id="indoorCards" class="indoor-list"></div>
+        </section>
       </div>
     </section>
 
-    <div class="container main-stack">
-      <!-- Forecast Section -->
-      <section id="forecast" class="panel forecast-panel" aria-labelledby="forecastTitle">
-        <div class="forecast-info">
-          <p class="eyebrow">OUTDOOR AIR &amp; INVERSIONS</p>
-          <h2 id="forecastTitle">24-hour PM2.5 forecast</h2>
-          <p id="forecastStatus" role="status" class="muted">Loading forecast…</p>
-          <p id="windowAdvice" class="callout-box"></p>
-          <p id="inversionNote" class="micro-note"></p>
-          <div class="forecast-controls">
-            <label class="toggle-inline">
-              <input id="liveFeedToggle" type="checkbox">
-              <span>Use live Open-Meteo / CAMS feed</span>
-            </label>
-            <button id="refreshForecastBtn" type="button" class="btn-secondary">Refresh forecast</button>
+    <!-- ==================== TAB 4: COMMUTE & IMPACT ==================== -->
+    <section class="tab" id="tab-commute">
+      <div class="two-col commute-cols">
+        <section class="module">
+          <div class="p-head">
+            <span class="sec-k"><b>01</b>Sustainable Commute &amp; Exposure Trade-off</span>
+            <span class="sec-k">India GHG Factors</span>
           </div>
-        </div>
-        <div class="chart-wrap">
-          <div id="forecastBars" class="forecast-chart" role="list" aria-label="24-hour PM2.5 forecast"></div>
-          <div class="chart-legend">
-            <span><i class="dot dot-best"></i> Cleanest window</span>
-            <span><i class="dot dot-peak"></i> Peak inversion</span>
-            <span><i class="dot dot-mid"></i> Other hours (µg/m³)</span>
-          </div>
-        </div>
-      </section>
-
-      <!-- Dual Impact Differentiator -->
-      <section class="dual-banner" aria-label="Personal Exposure vs Environmental Emissions">
-        <div class="dual-col exposure-col">
-          <span class="dual-badge exposure-badge">PERSONAL EXPOSURE</span>
-          <h3>What your household breathes</h3>
-          <p>Driven by AQI timing, exertion level, indoor smoke sources, and filtration — protecting lungs and vulnerable groups today.</p>
-        </div>
-        <div class="dual-col emissions-col">
-          <span class="dual-badge emissions-badge">ENVIRONMENTAL EMISSIONS</span>
-          <h3>What your choices contribute</h3>
-          <p>Driven by transport mode, vehicle occupancy, cooking fuel, and local burning — cutting CO₂ and neighbourhood smog.</p>
-        </div>
-      </section>
-
-      <!-- Personalized Daily Planner -->
-      <section id="planner" class="section-block">
-        <div class="section-head">
-          <div>
-            <p class="eyebrow">PERSONALIZED DAILY PLANNER</p>
-            <h2>Today’s routine &amp; action plan</h2>
-          </div>
-          <div class="progress-wrap">
-            <span id="profileTag" class="tag">Sensitive household</span>
-            <span id="checklistProgress" class="progress-pill">0 / 5 done today</span>
-          </div>
-        </div>
-
-        <div id="timelineGrid" class="timeline-grid"></div>
-        <div id="actionCards" class="cards-grid"></div>
-      </section>
-
-      <!-- Indoor Air Advisor -->
-      <section id="indoor" class="panel section-panel">
-        <div class="section-head">
-          <div>
-            <p class="eyebrow">INDOOR AIR ADVISOR</p>
-            <h2>Affordable ways to clean indoor air</h2>
-            <p id="indoorSummary" class="muted"></p>
-          </div>
-          <div class="readiness-box">
-            <span class="readiness-label">Indoor Readiness</span>
-            <strong id="readinessScore">--%</strong>
-            <span id="readinessBadge" class="tag"></span>
-          </div>
-        </div>
-
-        <div class="filter-bar" role="tablist" aria-label="Filter indoor recommendations by cost">
-          <button type="button" role="tab" aria-selected="true" class="filter-chip active" data-tier="all">All steps</button>
-          <button type="button" role="tab" aria-selected="false" class="filter-chip" data-tier="free">₹0 Habits</button>
-          <button type="button" role="tab" aria-selected="false" class="filter-chip" data-tier="diy">Low-Cost / DIY</button>
-          <button type="button" role="tab" aria-selected="false" class="filter-chip" data-tier="equipment">Appliances</button>
-        </div>
-
-        <div id="indoorCards" class="indoor-grid"></div>
-      </section>
-
-      <!-- Commute Comparison, Smart Matrix & Impact Tracker -->
-      <section id="commute" class="commute-grid">
-        <div class="panel section-panel">
-          <p class="eyebrow">SUSTAINABLE COMMUTE &amp; IMPACT CALCULATOR</p>
-          <h2>Compare emissions &amp; smog exposure</h2>
-          <p class="muted">See daily, monthly, and annual CO₂ avoided — plus whether today’s smog creates an exposure trade-off.</p>
 
           <form id="impactForm" class="fields-grid">
             <label>Current mode
@@ -193,175 +292,215 @@
             <label>Round trip (km)
               <input id="tripKm" type="number" min="1" max="300" step="any" value="12" required>
             </label>
-            <label>Car / auto occupants
+            <label>Occupants
               <input id="tripOccupants" type="number" min="1" max="7" step="1" value="1" required>
             </label>
           </form>
 
-          <div id="impactOutput" class="impact-output" aria-live="polite">
-            <div class="impact-kpis">
-              <div class="kpi-box">
-                <span class="kpi-label">Daily CO₂ change</span>
-                <strong id="dailyDelta">--</strong>
-              </div>
-              <div class="kpi-box">
-                <span class="kpi-label">Monthly (22 days)</span>
-                <strong id="monthlyDelta">--</strong>
-              </div>
-              <div class="kpi-box">
-                <span class="kpi-label">Annual (240 days)</span>
-                <strong id="annualDelta">--</strong>
-              </div>
+          <div class="metrics-strip" aria-live="polite">
+            <div class="metric-item">
+              <span class="metric-label">Daily CO₂</span>
+              <strong id="dailyDelta">--</strong>
             </div>
-            <div id="exposureCompare" class="exposure-compare"></div>
-            <div id="tradeoffBanner" class="tradeoff-banner" hidden></div>
-          </div>
-
-          <div class="button-row">
-            <button id="logTripBtn" type="button" class="btn-primary" disabled>Log this switch</button>
-            <span id="tripStatus" role="status" class="status-text"></span>
-          </div>
-
-          <div class="matrix-wrap">
-            <h3>Smart commute options for today’s AQI</h3>
-            <p class="micro-note">Click any row to load it into the calculator above.</p>
-            <div id="commuteMatrix" class="matrix-list"></div>
-          </div>
-        </div>
-
-        <div class="panel section-panel">
-          <div class="section-head-compact">
-            <div>
-              <p class="eyebrow">IMPACT TRACKER</p>
-              <h2>Your commute log</h2>
+            <div class="metric-item">
+              <span class="metric-label">Monthly (22d)</span>
+              <strong id="monthlyDelta">--</strong>
             </div>
-            <button id="clearTripsBtn" type="button" class="btn-secondary" disabled>Clear history</button>
-          </div>
-
-          <div class="tracker-stats">
-            <div class="stat-tile">
-              <span class="kpi-label">CO₂ avoided</span>
-              <strong id="statAvoided">0.00 kg</strong>
-            </div>
-            <div class="stat-tile">
-              <span class="kpi-label">Sustainable km</span>
-              <strong id="statKm">0 km</strong>
-            </div>
-            <div class="stat-tile">
-              <span class="kpi-label">Switches logged</span>
-              <strong id="statCount">0</strong>
+            <div class="metric-item">
+              <span class="metric-label">Annual (240d)</span>
+              <strong id="annualDelta">--</strong>
             </div>
           </div>
 
+          <p id="exposureCompare" class="exposure-line"></p>
+          <div id="tradeoffBanner" class="alert-warning" hidden></div>
+
+          <div class="linkrow">
+            <button id="logTripBtn" type="button" class="obtn amber" disabled><svg class="ic"><use href="#i-plus"/></svg>Log this switch</button>
+            <span id="tripStatus" role="status" class="a-time"></span>
+          </div>
+
+          <div class="graph-block">
+            <div class="p-head"><span class="sec-k"><b>02</b>Modes Ranked for Today’s AQI</span><span class="sec-k">Click bar to compare</span></div>
+            <div id="commuteGraph" class="svg-wrap"></div>
+          </div>
+        </section>
+
+        <section class="module">
+          <div class="p-head">
+            <span class="sec-k"><b>03</b>Impact Tracker</span>
+            <button id="clearTripsBtn" type="button" class="n-clear" disabled>CLEAR HISTORY</button>
+          </div>
+          <p class="a-b" id="trackerTotals">0.00 kg avoided · 0 km · 0 switches</p>
+          <div id="impactPie" class="pie-box"></div>
           <ul id="tripsList" class="trips-list" aria-label="Logged commute switches"></ul>
+        </section>
+      </div>
+    </section>
 
-          <p class="micro-note">
-            Operating CO₂ uses deterministic <a href="https://indiaghgp.org/sites/default/files/Road%20Transport%20Technical%20Paper.pdf" target="_blank" rel="noopener noreferrer">India GHG Program factors</a> per traveller. Personal exposure reflects cabin enclosure &amp; breathing rate.
-          </p>
-        </div>
-      </section>
-
-      <!-- Ask Saans GenAI Assistant -->
-      <section id="ask" class="panel section-panel">
-        <div class="section-head-compact">
-          <div>
-            <p class="eyebrow">✦ EVIDENCE-GROUNDED ASSISTANT</p>
-            <h2>Ask Saans</h2>
-            <p class="muted">Get practical, source-cited answers tailored to your household profile and today’s air quality.</p>
-          </div>
-          <button id="clearChatBtn" type="button" class="btn-secondary">Clear chat</button>
-        </div>
-
-        <div class="chips-row" aria-label="Suggested questions">
-          <button type="button" class="chip-btn" data-question="Can children play outside today?">Children outdoor play</button>
-          <button type="button" class="chip-btn" data-question="How can I improve indoor air on a budget?">Budget indoor air</button>
-          <button type="button" class="chip-btn" data-question="Should I cycle or take the Metro in this smog?">Cycle vs Metro</button>
-          <button type="button" class="chip-btn" data-question="When should we open windows today?">Ventilation timing</button>
-          <button type="button" class="chip-btn" data-question="Which masks work for winter smog?">N95 masks</button>
-          <button type="button" class="chip-btn" data-question="Why is smog worse in the morning?">Winter inversions</button>
-        </div>
-
-        <div id="chatLog" class="chat-log" aria-live="polite"></div>
-
-        <form id="askForm" class="ask-form">
-          <label class="sr" for="questionInput">Ask Saans a question</label>
-          <input id="questionInput" type="text" maxlength="400" placeholder="Ask about outdoor play, cooking smoke, masks, or commuting…" required>
-          <button type="submit" class="btn-primary">Ask Saans</button>
-        </form>
-
-        <div class="ask-footer">
-          <label id="aiChoice" class="toggle-inline" hidden>
-            <input id="useAI" type="checkbox">
-            <span>Enhance synthesis with OpenAI (uses only city, AQI, and general household setup — no personal IDs)</span>
-          </label>
-          <span class="micro-note">Medical emergencies or chest pain/breathing difficulty are routed immediately to urgent care guidance.</span>
-        </div>
-      </section>
-
-      <!-- Community Actions Builder -->
-      <section id="community" class="panel section-panel">
-        <div class="section-head">
-          <div>
-            <p class="eyebrow">COLLECTIVE ACTION</p>
-            <h2>Community clean-air action builder</h2>
-            <p class="muted">Select pledges for your residential society, school, or office and export a privacy-safe plan (never shares your personal household details).</p>
-          </div>
-          <div class="audience-tabs" role="tablist" aria-label="Community group type">
-            <button type="button" role="tab" aria-selected="true" class="filter-chip active" data-audience="rwa">RWA / Society</button>
-            <button type="button" role="tab" aria-selected="false" class="filter-chip" data-audience="school">School &amp; Parents</button>
-            <button type="button" role="tab" aria-selected="false" class="filter-chip" data-audience="workplace">Workplace</button>
-          </div>
-        </div>
-
-        <div class="community-grid">
-          <div id="communityChecklist" class="community-checklist"></div>
-          <div class="community-preview-card">
-            <h3>Shareable community plan</h3>
-            <pre id="communityPreview" class="community-preview"></pre>
-            <div class="button-row">
-              <button id="copyPlanBtn" type="button" class="btn-primary">Copy plan</button>
-              <button id="downloadPlanBtn" type="button" class="btn-secondary">Download .txt</button>
-              <span id="shareStatus" role="status" class="status-text"></span>
+    <!-- ==================== TAB 5: COMMUNITY ==================== -->
+    <section class="tab" id="tab-community">
+      <div class="comm-grid">
+        <section class="module">
+          <div class="p-head">
+            <span class="sec-k"><b>01</b>Collective Clean-Air Plan</span>
+            <div class="tab-group" role="tablist" aria-label="Community group type">
+              <button type="button" role="tab" aria-selected="true" class="tab-btn active" data-audience="rwa">RWA</button>
+              <button type="button" role="tab" aria-selected="false" class="tab-btn" data-audience="school">School</button>
+              <button type="button" role="tab" aria-selected="false" class="tab-btn" data-audience="workplace">Workplace</button>
             </div>
           </div>
-        </div>
-      </section>
+          <div id="communityChecklist" class="community-checklist"></div>
+          <pre id="communityPreview" class="community-preview"></pre>
+          <div class="linkrow">
+            <button id="copyPlanBtn" type="button" class="obtn amber">Copy plan</button>
+            <button id="downloadPlanBtn" type="button" class="obtn"><svg class="ic"><use href="#i-dl"/></svg>Download .txt</button>
+            <span id="shareStatus" role="status" class="a-time"></span>
+          </div>
+        </section>
 
-      <!-- Research Findings & SDGs -->
-      <section class="research-grid" aria-label="Winter Smog Research & Sustainable Development Goals">
-        <div class="panel section-panel">
-          <p class="eyebrow">SCIENTIFIC CONTEXT</p>
-          <h2>Key winter smog insights</h2>
-          <div id="scienceList" class="info-stack"></div>
-        </div>
-        <div class="panel section-panel">
-          <p class="eyebrow">GLOBAL ALIGNMENT</p>
-          <h2>Sustainable Development Goals</h2>
-          <div id="sdgList" class="info-stack"></div>
-        </div>
-      </section>
-    </div>
+        <section class="module">
+          <div class="p-head">
+            <span class="sec-k"><b>02</b>Report Local Smog Hotspot</span>
+            <span class="sec-k">Geo-fenced · 3 km</span>
+          </div>
+          <div class="geofence"><span class="gdot"></span><span id="geoInfo">Fence: 3 km around Delhi</span></div>
+          <div class="chipgrid" id="typeChips"></div>
+          <div class="sevrow" id="sevBtns">
+            <button class="sevb s1" type="button" data-s="1">Low</button>
+            <button class="sevb s2 on" type="button" data-s="2">Moderate</button>
+            <button class="sevb s3" type="button" data-s="3">High</button>
+          </div>
+          <textarea class="cnote" id="cNote" placeholder="Optional detail — street/gate name, open waste burning, idling buses…" maxlength="180"></textarea>
+          <button class="submitbtn" id="cSubmit" type="button"><svg class="ic"><use href="#i-plus"/></svg>File report</button>
+          <div class="feedlist" id="commFeed"></div>
+        </section>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 6: SOURCES & SCIENCE ==================== -->
+    <section class="tab" id="tab-sources">
+      <div class="src-grid">
+        <section class="module">
+          <div class="p-head">
+            <span class="sec-k"><b>01</b>Reviewed Scientific Sources</span>
+            <span class="sec-k">CPCB · MoHFW · EPA · WHO</span>
+          </div>
+          <div id="sourceList"></div>
+          <div class="note-card">
+            <b>Deterministic &amp; grounded:</b> CO₂ estimates use fixed India GHG Program road-transport emission factors. Qualitative advice maps directly to reviewed health and indoor-air advisories.
+          </div>
+        </section>
+
+        <section class="module">
+          <div class="p-head">
+            <span class="sec-k"><b>02</b>Winter Smog Research &amp; SDGs</span>
+            <span class="sec-k">SDG 3 · 11 · 13</span>
+          </div>
+          <div id="scienceAndSdgList"></div>
+        </section>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 7: OFFLINE FIELD PACK ==================== -->
+    <section class="tab" id="tab-offline">
+      <div class="off-grid">
+        <section class="module">
+          <div class="p-head">
+            <span class="sec-k"><b>01</b>Offline Field Pack</span>
+            <span class="sec-k">On this device</span>
+          </div>
+          <div id="offRows"></div>
+          <div class="linkrow">
+            <button class="obtn amber" id="offSave" type="button"><svg class="ic"><use href="#i-dl"/></svg>Save snapshot</button>
+            <button class="obtn" id="offExport" type="button"><svg class="ic"><use href="#i-ul"/></svg>Export .json</button>
+            <button class="obtn" id="offImportBtn" type="button"><svg class="ic"><use href="#i-dl"/></svg>Import</button>
+            <button class="obtn" id="offClear" type="button"><svg class="ic"><use href="#i-trash"/></svg>Clear</button>
+          </div>
+          <input type="file" id="offImport" accept=".json" hidden>
+        </section>
+
+        <section class="module">
+          <div class="p-head">
+            <span class="sec-k"><b>02</b>Snapshot History</span>
+            <span class="sec-k">Local only</span>
+          </div>
+          <div id="histList"></div>
+          <div class="note-card">
+            <b>Offline ready:</b> Saans runs completely without internet once started. Save snapshots of your household plan, forecast, and commute logs, or export `.json` to transfer across devices.
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <footer class="foot">
+      <span>SAANS · CPCB · OPEN-METEO · INDIA GHG · SDG 3, 11 &amp; 13</span>
+      <span id="footUp">—</span>
+    </footer>
   </main>
 
-  <footer class="site-footer">
-    <div class="container footer-inner">
-      <strong>saans · v2</strong>
-      <div class="footer-links">
-        <a href="https://app.cpcbccr.com/AQI_India/" target="_blank" rel="noopener noreferrer">CPCB AQI</a>
-        <a href="https://ncdc.mohfw.gov.in/uploads/pdf/Enclosure%201.%20DO%20letter%20from%20Secretary%2C%20DoHFW%20to%20CS_AP%20Advisory_2025.pdf" target="_blank" rel="noopener noreferrer">MoHFW Health Advisory</a>
-        <a href="https://www.epa.gov/indoor-air-quality-iaq/air-cleaners-and-air-filters-home" target="_blank" rel="noopener noreferrer">EPA Indoor Air</a>
-        <a href="https://hero.epa.gov/reference/3076247/" target="_blank" rel="noopener noreferrer">Commute Exposure Study</a>
-        <a href="https://open-meteo.com/en/docs/air-quality-api" target="_blank" rel="noopener noreferrer">Open-Meteo / CAMS</a>
+  <!-- ============ FLOATING ASK SAANS + VOICE BUTTON ============ -->
+  <div class="aibtn" id="aiBtn" role="group" aria-label="Saans AI Assistant">
+    <button class="ai-main" id="aiMain" type="button" aria-label="Ask Saans">
+      <svg class="ic ai-spark"><use href="#i-spark"/></svg>
+      <span class="ai-label" id="aiLbl">Ask Saans</span>
+    </button>
+    <span class="ai-sep" aria-hidden="true"></span>
+    <button class="ai-mic" id="aiMic" type="button" aria-label="Voice input" title="Voice Question (STT)">
+      <svg class="ic"><use href="#i-mic"/></svg>
+      <span class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+    </button>
+  </div>
+
+  <!-- ============ FLOATING GLASS AI DRAWER ============ -->
+  <section class="ai" id="aiPanel" aria-hidden="true" aria-label="Ask Saans Assistant Drawer">
+    <div class="ai-head">
+      <div class="ai-head-title">
+        <svg class="ic"><use href="#i-spark"/></svg>
+        <span>Saans Assistant</span>
+        <span class="ai-mode-pill" id="aiModeLabel">Evidence-Grounded</span>
+      </div>
+      <div class="ai-head-actions">
+        <button class="ai-head-clear" id="aiClear" type="button" title="Clear chat">CLEAR</button>
+        <button class="ai-head-close" id="aiClose" type="button" aria-label="Close assistant"><svg class="ic"><use href="#i-x"/></svg></button>
       </div>
     </div>
-  </footer>
 
-  <!-- Household Profile Modal -->
+    <div class="ai-msgs" id="aiMsgs" aria-live="polite"></div>
+
+    <div class="ai-chips" id="aiChips">
+      <button class="chip" type="button" data-question="Can children play outside today?">Kids outdoor play?</button>
+      <button class="chip" type="button" data-question="How can I improve indoor air on a budget?">Budget indoor air?</button>
+      <button class="chip" type="button" data-question="Should I cycle or take the Metro in this smog?">Cycle vs Metro?</button>
+      <button class="chip" type="button" data-question="When should we open windows today?">Open windows?</button>
+      <button class="chip" type="button" data-question="Which masks work for winter smog?">N95 masks?</button>
+    </div>
+
+    <div class="ai-opt" id="aiChoice" hidden>
+      <label class="checkbox-inline">
+        <input id="useAI" type="checkbox">
+        <span>Use OpenAI synthesis (city, AQI &amp; setup only)</span>
+      </label>
+    </div>
+
+    <form class="ai-in" id="askForm">
+      <div class="ai-msg-box">
+        <label class="sr" for="questionInput">Ask Saans</label>
+        <input id="questionInput" placeholder="Ask about outdoor play, smoke, masks, commute…" maxlength="400" autocomplete="off" required>
+        <button class="ai-send" id="aiSend" type="submit" aria-label="Send"><svg class="ic"><use href="#i-send"/></svg></button>
+      </div>
+      <button class="ai-stt-btn" id="aiSttBtn" type="button" title="Speech to Text" aria-label="Speech to Text">
+        <svg class="ic"><use href="#i-mic"/></svg>
+      </button>
+    </form>
+  </section>
+
+  <!-- ============ HOUSEHOLD PROFILE MODAL ============ -->
   <dialog id="profileDialog" aria-labelledby="dialogTitle">
     <form id="profileForm">
-      <p class="eyebrow">PERSONALIZE YOUR PLAN</p>
+      <span class="sec-k"><b>00</b>Personalize Plan</span>
       <h2 id="dialogTitle">Household profile</h2>
-      <p class="muted">Saved to this local session. Optionally enter a live CPCB station reading to override the simulated city scenario.</p>
+      <p class="a-b">Saved to your local session. Enter a live CPCB AQI to override the city scenario.</p>
 
       <div class="fields-grid">
         <label>City
@@ -370,24 +509,24 @@
         <label>Usual commute
           <select id="profileCommute"></select>
         </label>
-        <label>Official India AQI (0–500, optional)
-          <input id="manualAqi" type="number" min="0" max="500" placeholder="Leave blank for demo scenario">
+        <label>Official India AQI (0–500)
+          <input id="manualAqi" type="number" min="0" max="500" placeholder="Optional">
         </label>
-        <label>Reading time (local)
+        <label>Reading time
           <input id="readingTime" type="datetime-local">
         </label>
-        <label>Primary cooking fuel
+        <label>Cooking fuel
           <select id="profileFuel">
             <option value="gas">LPG / Piped gas</option>
             <option value="electric">Electric / Induction</option>
             <option value="solid">Wood, coal, or solid fuel</option>
           </select>
         </label>
-        <label>Indoor upgrade budget
+        <label>Upgrade budget
           <select id="profileBudget">
             <option value="low">Zero-cost &amp; DIY priority</option>
             <option value="moderate">Moderate (filters &amp; masks)</option>
-            <option value="flexible">Flexible (HEPA purifier / appliances)</option>
+            <option value="flexible">Flexible (HEPA purifier)</option>
           </select>
         </label>
       </div>
@@ -401,22 +540,24 @@
         <legend>Available home equipment</legend>
         <div class="checkbox-grid">
           <label class="checkbox-item"><input type="checkbox" id="hasPurifier"> Portable HEPA purifier</label>
-          <label class="checkbox-item"><input type="checkbox" id="hasExhaust"> Outdoor-vented kitchen exhaust</label>
-          <label class="checkbox-item"><input type="checkbox" id="hasMasks"> Stock of fitted N95 / KN95 masks</label>
-          <label class="checkbox-item"><input type="checkbox" id="hasAc"> Split AC / recirculation cooling</label>
+          <label class="checkbox-item"><input type="checkbox" id="hasExhaust"> Vented kitchen exhaust</label>
+          <label class="checkbox-item"><input type="checkbox" id="hasMasks"> Fitted N95 / KN95 masks</label>
+          <label class="checkbox-item"><input type="checkbox" id="hasAc"> Split AC recirculation</label>
         </div>
       </fieldset>
 
       <p id="profileError" class="error-text" role="status"></p>
 
       <div class="dialog-actions">
-        <button type="button" id="clearManualBtn" class="btn-secondary">Clear manual AQI</button>
+        <button type="button" id="clearManualBtn" class="obtn">Clear manual AQI</button>
         <div class="dialog-right">
-          <button type="button" id="cancelProfileBtn" class="btn-secondary">Cancel</button>
-          <button type="submit" class="btn-primary">Save profile</button>
+          <button type="button" id="cancelProfileBtn" class="obtn">Cancel</button>
+          <button type="submit" class="obtn amber">Save profile</button>
         </div>
       </div>
     </form>
   </dialog>
+
+  <div id="toast" role="status"></div>
 </body>
 </html>
